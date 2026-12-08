@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 
 interface ConfirmDialogProps {
@@ -8,6 +8,8 @@ interface ConfirmDialogProps {
   confirmLabel: string;
   cancelLabel?: string;
   tone?: 'danger' | 'warning' | 'primary';
+  confirmDelaySeconds?: number;
+  busy?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -19,19 +21,47 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   confirmLabel,
   cancelLabel = 'Cancel',
   tone = 'warning',
+  confirmDelaySeconds = 0,
+  busy = false,
   onConfirm,
   onCancel,
 }) => {
+  const [secondsLeft, setSecondsLeft] = useState(0);
+
+  useEffect(() => {
+    if (!isOpen || confirmDelaySeconds <= 0) {
+      setSecondsLeft(0);
+      return;
+    }
+
+    setSecondsLeft(confirmDelaySeconds);
+    const intervalId = window.setInterval(() => {
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(intervalId);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(intervalId);
+  }, [isOpen, confirmDelaySeconds]);
+
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCancel();
+      if (e.key === 'Escape' && !busy) onCancel();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onCancel]);
+  }, [busy, isOpen, onCancel]);
 
   if (!isOpen) return null;
+
+  const isConfirmDisabled = busy || secondsLeft > 0;
+  const activeConfirmLabel =
+    secondsLeft > 0 ? `${confirmLabel} (${secondsLeft}s)` : confirmLabel;
 
   const confirmClasses =
     tone === 'danger'
@@ -66,7 +96,8 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-md p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700 dark:hover:bg-stone-800 dark:hover:text-stone-200 cursor-pointer"
+            disabled={busy}
+            className="rounded-md p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700 disabled:opacity-50 dark:hover:bg-stone-800 dark:hover:text-stone-200 cursor-pointer"
             aria-label="Close confirmation dialog"
           >
             <X className="h-4 w-4" />
@@ -75,20 +106,28 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
 
         <p className="mt-3 text-sm leading-relaxed text-stone-600 dark:text-stone-300">{message}</p>
 
+        {secondsLeft > 0 && (
+          <p className="mt-2 text-xs font-medium text-red-600 dark:text-red-400">
+            Delete button unlocks in {secondsLeft} second{secondsLeft === 1 ? '' : 's'}. Click Cancel to abort.
+          </p>
+        )}
+
         <div className="mt-6 flex items-center justify-end gap-3">
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 dark:hover:bg-stone-800 transition-colors cursor-pointer"
+            disabled={busy}
+            className="rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 dark:hover:bg-stone-800 transition-colors cursor-pointer"
           >
             {cancelLabel}
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors cursor-pointer ${confirmClasses}`}
+            disabled={isConfirmDisabled}
+            className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer ${confirmClasses}`}
           >
-            {confirmLabel}
+            {activeConfirmLabel}
           </button>
         </div>
       </div>

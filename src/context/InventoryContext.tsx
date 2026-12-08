@@ -42,12 +42,14 @@ import {
 } from '../services/transactions';
 import {
   createCloudBackup,
+  deleteAllWorkshopDataCloud,
   executeAtomicCloudTransaction,
   fetchCloudSnapshot,
   flushPendingSyncQueue,
   importNonOverwritingToCloud,
   migrateLocalDataToCloud,
   pushMaterialToCloud,
+  restoreAllWorkshopDataCloud,
   restoreCloudBackup,
   subscribeCloudInventory,
   upsertCloudSettings,
@@ -58,6 +60,14 @@ import {
   planNonOverwritingImport,
   validateExportBundle,
 } from '../services/syncValidation';
+import {
+  DEFAULT_ACTIVITIES,
+  DEFAULT_CATEGORIES,
+  DEFAULT_MATERIALS,
+  DEFAULT_TRANSACTIONS,
+  DEFAULT_UNITS,
+} from '../data/seedData';
+import { formatFirestoreErrorForUser } from '../lib/firebase';
 import { useAuth } from './AuthContext';
 import { mapTransactionTypeToSeries, useSettings } from './SettingsContext';
 
@@ -186,6 +196,10 @@ interface InventoryContextValue {
   confirmImportBundle: (
     bundle: InventoryExportBundle
   ) => Promise<{ ok: boolean; summary?: string; error?: string }>;
+  restoreAllData: (options?: {
+    source?: 'latest_backup' | 'default_dataset';
+  }) => Promise<{ ok: boolean; summary?: string; error?: string }>;
+  deleteAllData: () => Promise<{ ok: boolean; error?: string }>;
 }
 
 const InventoryContext = createContext<InventoryContextValue | null>(null);
@@ -225,6 +239,8 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     allocateLocalDocumentNumber,
     applyImportedSettings,
     recordBackupTimestamp,
+    resetCountersAfterClear,
+    restoreDefaultSettingsAndCounters,
   } = useSettings();
 
   const [materials, setMaterials] = useState<Material[]>(() => inventoryStorage.getMaterials());
@@ -280,6 +296,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const isOnlineRef = useRef(isOnline);
   isOnlineRef.current = isOnline;
   const flushingRef = useRef(false);
+  const needsReflushRef = useRef(false);
   const prevAuthUidRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -352,19 +369,32 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, []);
 
   const flushQueueForUser = useCallback(
-    async (uid: string) => {
-      if (flushingRef.current || !isOnlineRef.current) return;
+    async (uid: string): Promise<boolean> => {
+      if (!isOnlineRef.current) return false;
+      if (flushingRef.current) {
+        needsReflushRef.current = true;
+        return true;
+      }
       const userOps = pendingQueueRef.current.filter(
-        (op) => op.ownerId === uid && op.status === 'pending'
+        (op) => (op.ownerId === uid || op.ownerId === 'local') && op.status === 'pending'
       );
-      if (userOps.length === 0) return;
+      if (userOps.length === 0) return true;
 
       flushingRef.current = true;
       setSyncingNow(true);
       setSyncError(null);
+      let hadError = false;
       try {
-        const result = await flushPendingSyncQueue(uid, pendingQueueRef.current);
-        updatePendingQueue(() => result.remainingQueue);
+        const result = await flushPendingSyncQueue(uid, userOps);
+        const processedSet = new Set(result.processedOpIds);
+        const conflictById = new Map(result.conflictOps.map((c) => [c.opId, c]));
+        updatePendingQueue((prev) =>
+          prev.flatMap((item) => {
+            if (!processedSet.has(item.opId)) return [item];
+            const conflict = conflictById.get(item.opId);
+            return conflict ? [conflict] : [];
+          })
+        );
 
         const nowIso = new Date().toISOString();
         setLastSyncAt(nowIso);
@@ -376,6 +406,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         });
 
         if (result.conflictCount > 0) {
+          hadError = true;
           setSyncError(
             `${result.conflictCount} offline change${
               result.conflictCount === 1 ? '' : 's'
@@ -388,11 +419,25 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         } else if (result.syncedCount > 0) {
           setSyncNotice(`Synchronized ${result.syncedCount} queued change(s) to cloud.`);
         }
+        return !hadError;
       } catch (err) {
-        setSyncError(err instanceof Error ? err.message : 'Cloud synchronization failed.');
+        hadError = true;
+        setSyncError(formatFirestoreErrorForUser(err));
+        return false;
       } finally {
         flushingRef.current = false;
         setSyncingNow(false);
+        const shouldReflush =
+          !hadError &&
+          needsReflushRef.current &&
+          isOnlineRef.current &&
+          pendingQueueRef.current.some(
+            (op) => (op.ownerId === uid || op.ownerId === 'local') && op.status === 'pending'
+          );
+        needsReflushRef.current = false;
+        if (shouldReflush) {
+          void flushQueueForUser(uid);
+        }
       }
     },
     [theme, updatePendingQueue]
@@ -423,7 +468,9 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         void upsertCloudSettings(user.uid, {
           theme: next,
           autoSyncEnabled: autoSyncRef.current,
-        }).catch(() => {});
+        }).catch((err) => {
+          setSyncError(formatFirestoreErrorForUser(err));
+        });
       }
       return next;
     });
@@ -436,7 +483,9 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         void upsertCloudSettings(user.uid, {
           theme,
           autoSyncEnabled: enabled,
-        }).catch(() => {});
+        }).catch((err) => {
+          setSyncError(formatFirestoreErrorForUser(err));
+        });
       }
     },
     [isVerified, theme, user]
@@ -502,7 +551,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
       } catch (err) {
         if (!cancelled) {
-          setSyncError(err instanceof Error ? err.message : 'Unable to connect to cloud storage.');
+          setSyncError(formatFirestoreErrorForUser(err));
         }
       } finally {
         if (!cancelled) {
@@ -534,17 +583,17 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       },
       onCategories: (items) => {
         if (hasPendingOfflineWrites()) return;
-        if (items.length > 0 || materialsRef.current.length === 0) {
-          setCategories(items);
-          inventoryStorage.saveCategories(items);
-        }
+        const next =
+          items.length > 0 || inventoryStorage.getDataCleared() ? items : DEFAULT_CATEGORIES;
+        setCategories(next);
+        inventoryStorage.saveCategories(next);
       },
       onUnits: (items) => {
         if (hasPendingOfflineWrites()) return;
-        if (items.length > 0 || materialsRef.current.length === 0) {
-          setUnits(items);
-          inventoryStorage.saveUnits(items);
-        }
+        const next =
+          items.length > 0 || inventoryStorage.getDataCleared() ? items : DEFAULT_UNITS;
+        setUnits(next);
+        inventoryStorage.saveUnits(next);
       },
       onTransactions: (items) => {
         if (hasPendingOfflineWrites()) return;
@@ -572,6 +621,9 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             inventoryStorage.saveLastSyncAt(settings.lastSyncAt);
           }
         }
+      },
+      onError: (err) => {
+        setSyncError(formatFirestoreErrorForUser(err));
       },
     });
 
@@ -662,6 +714,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         updatedAt: now,
       });
 
+      inventoryStorage.saveDataCleared(false);
       const next = [createdMaterial, ...materialsRef.current];
       setMaterials(next);
       inventoryStorage.saveMaterials(next);
@@ -800,6 +853,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         createdAt: now,
         updatedAt: now,
       };
+      inventoryStorage.saveDataCleared(false);
       const next = [...categoriesRef.current, created];
       setCategories(next);
       inventoryStorage.saveCategories(next);
@@ -884,6 +938,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         createdAt: now,
         updatedAt: now,
       };
+      inventoryStorage.saveDataCleared(false);
       const next = [...unitsRef.current, created];
       setUnits(next);
       inventoryStorage.saveUnits(next);
@@ -1348,7 +1403,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setSyncError(null);
     setSyncNotice(null);
     try {
-      await flushQueueForUser(user.uid);
+      const flushedOk = await flushQueueForUser(user.uid);
       const cloud = await fetchCloudSnapshot(user.uid);
       setCloudBackups(cloud.backups);
 
@@ -1356,7 +1411,16 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         (op) => op.ownerId === user.uid && op.status === 'pending'
       );
       if (!hasPending) {
-        applyLocalSnapshot(cloud.snapshot);
+        const isCleared = inventoryStorage.getDataCleared();
+        applyLocalSnapshot({
+          ...cloud.snapshot,
+          categories:
+            cloud.snapshot.categories.length > 0 || isCleared
+              ? cloud.snapshot.categories
+              : DEFAULT_CATEGORIES,
+          units:
+            cloud.snapshot.units.length > 0 || isCleared ? cloud.snapshot.units : DEFAULT_UNITS,
+        });
       }
       const nowIso = new Date().toISOString();
       setLastSyncAt(nowIso);
@@ -1367,15 +1431,15 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         lastSyncAt: nowIso,
       });
       setLiveSyncReadyForUid(user.uid);
-      if (!syncError) {
+      if (flushedOk) {
         setSyncNotice('Cloud workspace is up to date across all devices.');
       }
     } catch (err) {
-      setSyncError(err instanceof Error ? err.message : 'Manual sync failed.');
+      setSyncError(formatFirestoreErrorForUser(err));
     } finally {
       setSyncingNow(false);
     }
-  }, [applyLocalSnapshot, flushQueueForUser, isVerified, syncError, theme, user]);
+  }, [applyLocalSnapshot, flushQueueForUser, isVerified, theme, user]);
 
   const runMigrationToCloud = useCallback(async (): Promise<boolean> => {
     if (!user || !isVerified) {
@@ -1420,7 +1484,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       );
       return true;
     } catch (err) {
-      setSyncError(err instanceof Error ? err.message : 'Migration failed. Local records are untouched.');
+      setSyncError(formatFirestoreErrorForUser(err));
       return false;
     } finally {
       setMigrationBusy(false);
@@ -1490,7 +1554,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setSyncNotice('Conflict resolved and cloud inventory updated.');
         return { ok: true };
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Failed to resolve conflict.';
+        const msg = formatFirestoreErrorForUser(err);
         return { ok: false, error: msg };
       } finally {
         setSyncingNow(false);
@@ -1508,7 +1572,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           applyLocalSnapshot(cloud.snapshot);
           setSyncNotice('Discarded conflicting local edit and restored latest cloud record.');
         } catch (err) {
-          setSyncError(err instanceof Error ? err.message : 'Failed to reload cloud state.');
+          setSyncError(formatFirestoreErrorForUser(err));
         }
       }
     },
@@ -1538,7 +1602,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setSyncNotice(`Cloud backup "${created.label}" created.`);
         return true;
       } catch (err) {
-        setSyncError(err instanceof Error ? err.message : 'Failed to create cloud backup.');
+        setSyncError(formatFirestoreErrorForUser(err));
         return false;
       } finally {
         setSyncingNow(false);
@@ -1569,6 +1633,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           activities: activitiesRef.current,
           purchaseOrders: purchaseOrdersRef.current,
         };
+        inventoryStorage.saveDataCleared(false);
         const res = await restoreCloudBackup(user.uid, backup, mode, currentSnapshot);
         const refreshed = await fetchCloudSnapshot(user.uid);
         applyLocalSnapshot(refreshed.snapshot);
@@ -1578,7 +1643,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         );
         return true;
       } catch (err) {
-        setSyncError(err instanceof Error ? err.message : 'Failed to restore cloud backup.');
+        setSyncError(formatFirestoreErrorForUser(err));
         return false;
       } finally {
         setSyncingNow(false);
@@ -1847,6 +1912,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           activities: activitiesRef.current,
           purchaseOrders: purchaseOrdersRef.current,
         };
+        inventoryStorage.saveDataCleared(false);
         const plan = planNonOverwritingImport(currentSnapshot, bundle.data);
         applyLocalSnapshot(plan.merged);
         await applyImportedSettings(
@@ -1876,13 +1942,148 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setSyncNotice(summary);
         return { ok: true, summary };
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Import failed.';
+        const msg = formatFirestoreErrorForUser(err);
         setSyncError(msg);
         return { ok: false, error: msg };
       }
     },
     [applyImportedSettings, applyLocalSnapshot, isVerified, user]
   );
+
+  const restoreAllData = useCallback(
+    async (options?: {
+      source?: 'latest_backup' | 'default_dataset';
+    }): Promise<{ ok: boolean; summary?: string; error?: string }> => {
+      setSyncingNow(true);
+      setSyncError(null);
+      setSyncNotice(null);
+      try {
+        inventoryStorage.saveDataCleared(false);
+        if (user) {
+          updatePendingQueue((prev) =>
+            prev.filter((op) => op.ownerId !== user.uid && op.ownerId !== 'local')
+          );
+        } else {
+          updatePendingQueue(() => []);
+        }
+
+        const latestBackup = cloudBackups[0];
+        const useCloudBackup =
+          options?.source === 'latest_backup' && Boolean(latestBackup);
+
+        const targetSnapshot: InventorySnapshotData = useCloudBackup && latestBackup
+          ? {
+              materials: latestBackup.snapshot.materials,
+              categories:
+                latestBackup.snapshot.categories.length > 0
+                  ? latestBackup.snapshot.categories
+                  : DEFAULT_CATEGORIES,
+              units:
+                latestBackup.snapshot.units.length > 0
+                  ? latestBackup.snapshot.units
+                  : DEFAULT_UNITS,
+              transactions: latestBackup.snapshot.transactions,
+              activities: latestBackup.snapshot.activities,
+              purchaseOrders: latestBackup.snapshot.purchaseOrders ?? [],
+            }
+          : {
+              materials: DEFAULT_MATERIALS,
+              categories: DEFAULT_CATEGORIES,
+              units: DEFAULT_UNITS,
+              transactions: DEFAULT_TRANSACTIONS,
+              activities: DEFAULT_ACTIVITIES,
+              purchaseOrders: [],
+            };
+
+        if (!useCloudBackup) {
+          await restoreDefaultSettingsAndCounters();
+        }
+
+        if (user && isVerified && isOnlineRef.current) {
+          const res = await restoreAllWorkshopDataCloud(user.uid, targetSnapshot);
+          const refreshed = await fetchCloudSnapshot(user.uid);
+          applyLocalSnapshot(refreshed.snapshot);
+          setCloudBackups(refreshed.backups);
+          const nowIso = new Date().toISOString();
+          setLastSyncAt(nowIso);
+          inventoryStorage.saveLastSyncAt(nowIso);
+          await upsertCloudSettings(user.uid, {
+            theme,
+            autoSyncEnabled: autoSyncRef.current,
+            lastSyncAt: nowIso,
+          });
+          setLiveSyncReadyForUid(user.uid);
+          const summary = useCloudBackup && latestBackup
+            ? `Restored all data from "${latestBackup.label}": ${res.restoredMaterials} materials, ${res.restoredCategories} categories, ${res.restoredUnits} units, and ${res.restoredTransactions} transactions.`
+            : `Restored complete default workshop dataset: ${res.restoredMaterials} materials, ${res.restoredCategories} categories, ${res.restoredUnits} units, and ${res.restoredTransactions} transactions.`;
+          setSyncNotice(summary);
+          return { ok: true, summary };
+        }
+
+        applyLocalSnapshot(targetSnapshot);
+        const summary = useCloudBackup && latestBackup
+          ? `Restored all data locally from "${latestBackup.label}": ${targetSnapshot.materials.length} materials and ${targetSnapshot.transactions.length} transactions.`
+          : `Restored complete default workshop dataset locally: ${targetSnapshot.materials.length} materials, ${targetSnapshot.categories.length} categories, ${targetSnapshot.units.length} units, and ${targetSnapshot.transactions.length} transactions.`;
+        setSyncNotice(summary);
+        return { ok: true, summary };
+      } catch (err) {
+        const msg = formatFirestoreErrorForUser(err);
+        setSyncError(msg);
+        return { ok: false, error: msg };
+      } finally {
+        setSyncingNow(false);
+      }
+    },
+    [
+      applyLocalSnapshot,
+      cloudBackups,
+      isVerified,
+      restoreDefaultSettingsAndCounters,
+      theme,
+      updatePendingQueue,
+      user,
+    ]
+  );
+
+  const deleteAllData = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
+    setSyncingNow(true);
+    setSyncError(null);
+    setSyncNotice(null);
+    try {
+      inventoryStorage.saveDataCleared(true);
+      if (user) {
+        updatePendingQueue((prev) =>
+          prev.filter((op) => op.ownerId !== user.uid && op.ownerId !== 'local')
+        );
+      } else {
+        updatePendingQueue(() => []);
+      }
+
+      if (user && isVerified && isOnlineRef.current) {
+        await deleteAllWorkshopDataCloud(user.uid);
+      }
+
+      applyLocalSnapshot({
+        materials: [],
+        categories: [],
+        units: [],
+        transactions: [],
+        activities: [],
+        purchaseOrders: [],
+      });
+      inventoryStorage.savePreMigrationBackup(null);
+      setPreMigrationBackup(null);
+      resetCountersAfterClear();
+      setSyncNotice('All workshop inventory data has been deleted.');
+      return { ok: true };
+    } catch (err) {
+      const msg = formatFirestoreErrorForUser(err);
+      setSyncError(msg);
+      return { ok: false, error: msg };
+    } finally {
+      setSyncingNow(false);
+    }
+  }, [applyLocalSnapshot, isVerified, resetCountersAfterClear, updatePendingQueue, user]);
 
   const clearSyncMessages = useCallback(() => {
     setSyncError(null);
@@ -1965,6 +2166,8 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       exportSuppliersData,
       previewImportJson,
       confirmImportBundle,
+      restoreAllData,
+      deleteAllData,
     }),
     [
       activities,
@@ -1980,6 +2183,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       conflicts,
       createManualBackup,
       createPurchaseOrder,
+      deleteAllData,
       deleteCategory,
       deleteMaterial,
       deletePurchaseOrder,
@@ -2002,6 +2206,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       recordTransaction,
       resolveConflictDiscard,
       resolveConflictRetry,
+      restoreAllData,
       restoreFromBackup,
       reverseTransaction,
       runMigrationToCloud,

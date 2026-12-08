@@ -33,6 +33,7 @@ import {
 import {
   auth,
   db,
+  formatFirestoreErrorForUser,
   googleAuthProvider,
   handleFirestoreError,
   OperationType,
@@ -110,10 +111,37 @@ export function formatFirebaseAuthError(error: unknown): string {
   if (msg.includes('auth/expired-action-code') || msg.includes('auth/invalid-action-code')) {
     return 'This reset or verification link has expired or already been used.';
   }
-  return msg;
+  return formatFirestoreErrorForUser(error);
 }
 
-export async function ensureUserProfile(
+const inFlightProfileSyncs = new Map<string, Promise<UserProfile>>();
+
+export function ensureUserProfile(
+  user: User,
+  overrides?: { displayName?: string; workshopName?: string; phoneNumber?: string }
+): Promise<UserProfile> {
+  const previous = inFlightProfileSyncs.get(user.uid);
+  if (previous && !overrides) {
+    return previous;
+  }
+
+  const run = async (): Promise<UserProfile> => {
+    if (previous) {
+      await previous.catch(() => undefined);
+    }
+    return ensureUserProfileSequential(user, overrides);
+  };
+
+  const tracked = run().finally(() => {
+    if (inFlightProfileSyncs.get(user.uid) === tracked) {
+      inFlightProfileSyncs.delete(user.uid);
+    }
+  });
+  inFlightProfileSyncs.set(user.uid, tracked);
+  return tracked;
+}
+
+async function ensureUserProfileSequential(
   user: User,
   overrides?: { displayName?: string; workshopName?: string; phoneNumber?: string }
 ): Promise<UserProfile> {
@@ -318,6 +346,7 @@ export async function updateAccountProfile(params: {
 
 const USER_SUBCOLLECTIONS = [
   'transactions',
+  'purchaseOrders',
   'activities',
   'materials',
   'categories',

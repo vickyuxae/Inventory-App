@@ -53,6 +53,7 @@ const KEYS = {
   TEAM_MEMBERS: 'fwim_v1_team_members',
   LAST_BACKUP_AT: 'fwim_v1_last_backup_at',
   PURCHASE_ORDERS: 'fwim_v1_purchase_orders',
+  DATA_CLEARED: 'fwim_v1_data_cleared',
 } as const;
 
 function readJSON<T>(key: string, fallback: T): T {
@@ -296,6 +297,27 @@ export const inventoryStorage = {
     }
   },
 
+  getDataCleared(): boolean {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem(KEYS.DATA_CLEARED) === 'true';
+    } catch {
+      return false;
+    }
+  },
+  saveDataCleared(cleared: boolean): void {
+    if (typeof window === 'undefined') return;
+    try {
+      if (cleared) {
+        window.localStorage.setItem(KEYS.DATA_CLEARED, 'true');
+      } else {
+        window.localStorage.removeItem(KEYS.DATA_CLEARED);
+      }
+    } catch {
+      // Ignore
+    }
+  },
+
   clearWorkshopSessionCache(): void {
     if (typeof window === 'undefined') return;
     try {
@@ -313,6 +335,7 @@ export const inventoryStorage = {
         KEYS.DOC_COUNTERS,
         KEYS.TEAM_MEMBERS,
         KEYS.LAST_BACKUP_AT,
+        KEYS.DATA_CLEARED,
       ];
       for (const key of keysToClear) {
         window.localStorage.removeItem(key);

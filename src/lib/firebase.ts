@@ -76,6 +76,26 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+export function formatFirestoreErrorForUser(error: unknown): string {
+  const fallback = error instanceof Error ? error.message : String(error);
+  try {
+    const parsed = JSON.parse(fallback) as Partial<FirestoreErrorInfo>;
+    if (parsed && typeof parsed.error === 'string' && parsed.operationType) {
+      const target = parsed.path ? ` (${parsed.operationType} on ${parsed.path})` : ` (${parsed.operationType})`;
+      if (
+        parsed.error.includes('Missing or insufficient permissions') ||
+        parsed.error.includes('permission-denied')
+      ) {
+        return `Cloud permission denied${target}: ${parsed.error} Ensure you are signed in with a verified email and Firestore rules allow this action.`;
+      }
+      return `Cloud sync error${target}: ${parsed.error}`;
+    }
+  } catch {
+    // Not a serialized FirestoreErrorInfo payload
+  }
+  return fallback || 'Cloud synchronization error.';
+}
+
 async function testConnection(): Promise<void> {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));

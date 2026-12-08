@@ -7,7 +7,13 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { DEFAULT_WORKSHOP_BRANDING } from '../data/defaultSettings';
+import { formatFirestoreErrorForUser } from '../lib/firebase';
+import {
+  DEFAULT_DOC_COUNTERS,
+  DEFAULT_TEAM_MEMBERS,
+  DEFAULT_WORKSHOP_BRANDING,
+  DEFAULT_WORKSHOP_SETTINGS,
+} from '../data/defaultSettings';
 import {
   allocateAtomicDocumentNumberCloud,
   deleteTeamMemberCloud,
@@ -76,6 +82,8 @@ interface SettingsContextValue {
   allocateLocalDocumentNumber: (series: DocumentSeriesKey) => string;
   allocateDocumentNumber: (series: DocumentSeriesKey) => Promise<string>;
   recordBackupTimestamp: (iso?: string) => void;
+  resetCountersAfterClear: () => void;
+  restoreDefaultSettingsAndCounters: () => Promise<void>;
 }
 
 const SettingsContext = createContext<SettingsContextValue | null>(null);
@@ -193,6 +201,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       } catch (err) {
         if (!cancelled) {
           console.error('Failed to initialize cloud workshop settings:', err);
+          setSettingsError(formatFirestoreErrorForUser(err));
         }
       }
     })();
@@ -211,6 +220,9 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           setTeamMembers(remote);
           inventoryStorage.saveTeamMembers(remote);
         }
+      },
+      onError: (err) => {
+        setSettingsError(formatFirestoreErrorForUser(err));
       },
     });
 
@@ -265,7 +277,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
         return { ok: true };
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Failed to save workshop settings.';
+        const msg = formatFirestoreErrorForUser(err);
         setSettingsError(msg);
         return { ok: false, error: msg };
       } finally {
@@ -314,7 +326,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
         return { ok: true };
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Failed to upload company logo.';
+        const msg = formatFirestoreErrorForUser(err);
         setSettingsError(msg);
         return { ok: false, error: msg };
       } finally {
@@ -351,7 +363,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
       return { ok: true };
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to remove company logo.';
+      const msg = formatFirestoreErrorForUser(err);
       setSettingsError(msg);
       return { ok: false, error: msg };
     } finally {
@@ -406,7 +418,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         );
         return { ok: true, member: record };
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Failed to save team member to cloud.';
+        const msg = formatFirestoreErrorForUser(err);
         setSettingsError(msg);
         return { ok: false, error: msg };
       }
@@ -431,7 +443,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setSettingsNotice('Team member removed.');
         return { ok: true };
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Failed to delete team member.';
+        const msg = formatFirestoreErrorForUser(err);
         setSettingsError(msg);
         return { ok: false, error: msg };
       }
@@ -477,7 +489,10 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     if (user && isVerified && isOnline) {
       void allocateAtomicDocumentNumberCloud(user.uid, series, settingsRef.current.numbering).catch(
-        () => {}
+        (err) => {
+          console.error('Failed to sync document counter:', err);
+          setSettingsError(formatFirestoreErrorForUser(err));
+        }
       );
     }
 
@@ -508,7 +523,9 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           setDocCounters(updatedCounters);
           inventoryStorage.saveDocCounters(updatedCounters);
           return cloudRes.documentNumber;
-        } catch {
+        } catch (err) {
+          console.error('Atomic cloud document counter failed:', err);
+          setSettingsError(formatFirestoreErrorForUser(err));
           return allocateLocalDocumentNumber(series);
         }
       }
@@ -532,7 +549,9 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setWorkshopSettings(merged);
         inventoryStorage.saveWorkshopSettings(merged);
         if (user && isVerified && isOnline) {
-          await saveWorkshopSettingsCloud(user.uid, merged).catch(() => {});
+          await saveWorkshopSettingsCloud(user.uid, merged).catch((err) => {
+            setSettingsError(formatFirestoreErrorForUser(err));
+          });
         }
       }
 
@@ -545,7 +564,9 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setWorkshopBranding(asset);
         inventoryStorage.saveWorkshopBranding(asset);
         if (user && isVerified && isOnline) {
-          await saveWorkshopBrandingCloud(user.uid, asset).catch(() => {});
+          await saveWorkshopBrandingCloud(user.uid, asset).catch((err) => {
+            setSettingsError(formatFirestoreErrorForUser(err));
+          });
         }
       }
 
@@ -558,7 +579,9 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           inventoryStorage.saveTeamMembers(next);
           if (user && isVerified && isOnline) {
             await Promise.all(additions.map((m) => upsertTeamMemberCloud(user.uid, m))).catch(
-              () => {}
+              (err) => {
+                setSettingsError(formatFirestoreErrorForUser(err));
+              }
             );
           }
         }
@@ -571,6 +594,60 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setLastBackupAt(iso);
     inventoryStorage.saveLastBackupAt(iso);
   }, []);
+
+  const resetCountersAfterClear = useCallback(() => {
+    const nowIso = new Date().toISOString();
+    const zeroed = Object.fromEntries(
+      (Object.keys(DEFAULT_DOC_COUNTERS) as DocumentSeriesKey[]).map((key) => [
+        key,
+        {
+          ...DEFAULT_DOC_COUNTERS[key],
+          lastSequence: 0,
+          updatedAt: nowIso,
+        },
+      ])
+    ) as Record<DocumentSeriesKey, DocumentCounterState>;
+    countersRef.current = zeroed;
+    setDocCounters(zeroed);
+    inventoryStorage.saveDocCounters(zeroed);
+  }, []);
+
+  const restoreDefaultSettingsAndCounters = useCallback(async () => {
+    const nowIso = new Date().toISOString();
+    const restoredCounters = Object.fromEntries(
+      (Object.keys(DEFAULT_DOC_COUNTERS) as DocumentSeriesKey[]).map((key) => [
+        key,
+        {
+          ...DEFAULT_DOC_COUNTERS[key],
+          updatedAt: nowIso,
+        },
+      ])
+    ) as Record<DocumentSeriesKey, DocumentCounterState>;
+    countersRef.current = restoredCounters;
+    setDocCounters(restoredCounters);
+    inventoryStorage.saveDocCounters(restoredCounters);
+
+    if (canEditWorkshopSettings) {
+      const restoredSettings = mergeWorkshopSettingsWithDefaults({
+        ...DEFAULT_WORKSHOP_SETTINGS,
+        updatedAt: nowIso,
+      });
+      setWorkshopSettings(restoredSettings);
+      inventoryStorage.saveWorkshopSettings(restoredSettings);
+
+      setTeamMembers(DEFAULT_TEAM_MEMBERS);
+      inventoryStorage.saveTeamMembers(DEFAULT_TEAM_MEMBERS);
+
+      if (user && isVerified && isOnline) {
+        await Promise.all([
+          saveWorkshopSettingsCloud(user.uid, restoredSettings),
+          ...DEFAULT_TEAM_MEMBERS.map((m) => upsertTeamMemberCloud(user.uid, m)),
+        ]).catch((err) => {
+          setSettingsError(formatFirestoreErrorForUser(err));
+        });
+      }
+    }
+  }, [canEditWorkshopSettings, isOnline, isVerified, user]);
 
   const value = useMemo<SettingsContextValue>(
     () => ({
@@ -594,6 +671,8 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       allocateLocalDocumentNumber,
       allocateDocumentNumber,
       recordBackupTimestamp,
+      resetCountersAfterClear,
+      restoreDefaultSettingsAndCounters,
     }),
     [
       allocateDocumentNumber,
@@ -607,6 +686,8 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       previewNextDocumentNumber,
       recordBackupTimestamp,
       removeWorkshopLogo,
+      resetCountersAfterClear,
+      restoreDefaultSettingsAndCounters,
       saveWorkshopSettings,
       settingsBusy,
       settingsError,

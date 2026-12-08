@@ -9,6 +9,7 @@
         "email": { "type": "string", "format": "email", "maxLength": 254 },
         "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
         "workshopName": { "type": "string", "maxLength": 160 },
+        "phoneNumber": { "type": "string", "maxLength": 40 },
         "photoURL": { "type": "string", "maxLength": 500 },
         "role": { "type": "string", "enum": ["owner"] },
         "lastLoginAt": { "type": "string", "maxLength": 64 },

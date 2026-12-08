@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowDownLeft,
   ChevronDown,
   ClipboardCheck,
@@ -50,7 +51,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   onOpenDocumentCenter,
   children,
 }) => {
-  const { user, profile, logout } = useAuth();
+  const { user, profile, authError, clearAuthMessages, logout } = useAuth();
   const {
     theme,
     toggleTheme,
@@ -58,10 +59,18 @@ export const AppShell: React.FC<AppShellProps> = ({
     transactions,
     purchaseOrders,
     syncStatus,
+    syncError,
+    clearSyncMessages,
     pendingQueue,
     conflicts,
   } = useInventory();
-  const { workshopSettings, workshopBranding } = useSettings();
+  const {
+    workshopSettings,
+    workshopBranding,
+    settingsError,
+    clearSettingsMessages,
+  } = useSettings();
+  const activeCloudError = authError || syncError || settingsError;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
@@ -649,6 +658,43 @@ export const AppShell: React.FC<AppShellProps> = ({
         </header>
 
         <PWAUpdateBanner />
+
+        {activeCloudError && (
+          <div
+            role="alert"
+            className="no-print mx-auto mt-4 w-full max-w-7xl px-4 sm:px-6 lg:px-8"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-900 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200">
+              <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
+                <span className="break-words font-medium">{activeCloudError}</span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {route.view !== 'account' && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectNav('account')}
+                    className="rounded-lg border border-red-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-red-800 hover:bg-red-100 dark:border-red-800 dark:bg-[#252320] dark:text-red-200 dark:hover:bg-red-900/40 cursor-pointer"
+                  >
+                    Open Sync Details
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearAuthMessages();
+                    clearSyncMessages();
+                    clearSettingsMessages();
+                  }}
+                  aria-label="Dismiss synchronization error"
+                  className="rounded-lg p-1 text-red-600 hover:bg-red-100 dark:text-red-300 dark:hover:bg-red-900/40 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Main Viewport */}
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-5 pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:py-6">

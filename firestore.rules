@@ -289,7 +289,7 @@ service cloud.firestore {
       allow create: if isValidId(userId)
         && isOwner(userId)
         && isValidUserProfile(incoming(), userId)
-        && incoming().role in ['owner', 'admin']
+        && incoming().role == 'owner'
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
@@ -481,7 +481,7 @@ service cloud.firestore {
         allow list: if isValidId(userId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
 
         allow create: if isValidId(userId) && isValidId(settingId)
-          && isWorkshopAdmin(userId)
+          && isVerifiedOwner(userId)
           && incoming().keys().hasAll(['id', 'ownerId', 'profile', 'pdfBranding', 'general', 'inventoryPrefs', 'numbering', 'updatedAt'])
           && incoming().keys().hasOnly(['id', 'ownerId', 'profile', 'pdfBranding', 'general', 'inventoryPrefs', 'numbering', 'clientUpdatedAt', 'updatedAt'])
           && incoming().id == settingId
@@ -492,10 +492,11 @@ service cloud.firestore {
           && incoming().inventoryPrefs is map
           && incoming().numbering is map
           && isOptionalString(incoming(), 'clientUpdatedAt', 64)
-          && incoming().updatedAt == request.time;
+          && incoming().updatedAt == request.time
+          && isWorkshopAdmin(userId);
 
         allow update: if isValidId(userId) && isValidId(settingId)
-          && isWorkshopAdmin(userId)
+          && isVerifiedOwner(userId)
           && incoming().keys().hasAll(['id', 'ownerId', 'profile', 'pdfBranding', 'general', 'inventoryPrefs', 'numbering', 'updatedAt'])
           && incoming().keys().hasOnly(['id', 'ownerId', 'profile', 'pdfBranding', 'general', 'inventoryPrefs', 'numbering', 'clientUpdatedAt', 'updatedAt'])
           && incoming().id == existing().id
@@ -507,7 +508,8 @@ service cloud.firestore {
           && incoming().numbering is map
           && isOptionalString(incoming(), 'clientUpdatedAt', 64)
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['profile', 'pdfBranding', 'general', 'inventoryPrefs', 'numbering', 'clientUpdatedAt', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['profile', 'pdfBranding', 'general', 'inventoryPrefs', 'numbering', 'clientUpdatedAt', 'updatedAt'])
+          && isWorkshopAdmin(userId);
 
         allow delete: if isValidId(userId) && isValidId(settingId) && isWorkshopAdmin(userId);
       }
@@ -518,7 +520,7 @@ service cloud.firestore {
         allow list: if isValidId(userId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
 
         allow create: if isValidId(userId) && isValidId(brandingId)
-          && isWorkshopAdmin(userId)
+          && isVerifiedOwner(userId)
           && incoming().keys().hasAll(['id', 'ownerId', 'logoDataUrl', 'updatedAt'])
           && incoming().keys().hasOnly(['id', 'ownerId', 'logoDataUrl', 'logoMimeType', 'logoWidth', 'logoHeight', 'clientUpdatedAt', 'updatedAt'])
           && incoming().id == brandingId
@@ -528,10 +530,11 @@ service cloud.firestore {
           && (!('logoWidth' in incoming()) || incoming().logoWidth is number)
           && (!('logoHeight' in incoming()) || incoming().logoHeight is number)
           && isOptionalString(incoming(), 'clientUpdatedAt', 64)
-          && incoming().updatedAt == request.time;
+          && incoming().updatedAt == request.time
+          && isWorkshopAdmin(userId);
 
         allow update: if isValidId(userId) && isValidId(brandingId)
-          && isWorkshopAdmin(userId)
+          && isVerifiedOwner(userId)
           && incoming().keys().hasAll(['id', 'ownerId', 'logoDataUrl', 'updatedAt'])
           && incoming().keys().hasOnly(['id', 'ownerId', 'logoDataUrl', 'logoMimeType', 'logoWidth', 'logoHeight', 'clientUpdatedAt', 'updatedAt'])
           && incoming().id == existing().id
@@ -542,7 +545,8 @@ service cloud.firestore {
           && (!('logoHeight' in incoming()) || incoming().logoHeight is number)
           && isOptionalString(incoming(), 'clientUpdatedAt', 64)
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['logoDataUrl', 'logoMimeType', 'logoWidth', 'logoHeight', 'clientUpdatedAt', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['logoDataUrl', 'logoMimeType', 'logoWidth', 'logoHeight', 'clientUpdatedAt', 'updatedAt'])
+          && isWorkshopAdmin(userId);
 
         allow delete: if isValidId(userId) && isValidId(brandingId) && isWorkshopAdmin(userId);
       }
@@ -584,7 +588,7 @@ service cloud.firestore {
         allow list: if isValidId(userId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
 
         allow create: if isValidId(userId) && isValidId(memberId)
-          && isWorkshopAdmin(userId)
+          && isVerifiedOwner(userId)
           && incoming().keys().hasAll(['id', 'ownerId', 'fullName', 'role', 'status', 'createdAt', 'updatedAt'])
           && incoming().keys().hasOnly(['id', 'ownerId', 'fullName', 'email', 'phoneNumber', 'role', 'department', 'status', 'notes', 'createdAt', 'updatedAt'])
           && incoming().id == memberId
@@ -597,10 +601,11 @@ service cloud.firestore {
           && incoming().status in ['Active', 'Inactive']
           && isOptionalString(incoming(), 'notes', 1000)
           && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time;
+          && incoming().updatedAt == request.time
+          && isWorkshopAdmin(userId);
 
         allow update: if isValidId(userId) && isValidId(memberId)
-          && isWorkshopAdmin(userId)
+          && isVerifiedOwner(userId)
           && incoming().keys().hasAll(['id', 'ownerId', 'fullName', 'role', 'status', 'createdAt', 'updatedAt'])
           && incoming().keys().hasOnly(['id', 'ownerId', 'fullName', 'email', 'phoneNumber', 'role', 'department', 'status', 'notes', 'createdAt', 'updatedAt'])
           && incoming().id == existing().id
@@ -614,7 +619,8 @@ service cloud.firestore {
           && incoming().status in ['Active', 'Inactive']
           && isOptionalString(incoming(), 'notes', 1000)
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'phoneNumber', 'role', 'department', 'status', 'notes', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'phoneNumber', 'role', 'department', 'status', 'notes', 'updatedAt'])
+          && isWorkshopAdmin(userId);
 
         allow delete: if isValidId(userId) && isValidId(memberId) && isWorkshopAdmin(userId);
       }

@@ -429,6 +429,75 @@ async function syncSupplierRecord(uid: string, supplierName: string): Promise<vo
   }
 }
 
+export async function fetchSuppliersCloud(uid: string): Promise<Array<{ id: string; name: string; contactName: string; email: string; phone: string; notes: string }>> {
+  const path = `users/${uid}/suppliers`;
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'users', uid, 'suppliers'), where('ownerId', '==', uid), limit(500))
+    );
+    return snap.docs.map((d) => {
+      const data = d.data() as Record<string, unknown>;
+      return {
+        id: String(data.id ?? d.id),
+        name: String(data.name ?? ''),
+        contactName: String(data.contactName ?? ''),
+        email: String(data.email ?? ''),
+        phone: String(data.phone ?? ''),
+        notes: String(data.notes ?? ''),
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function upsertSupplierCloud(
+  uid: string,
+  supplier: { id?: string; name: string; contactName?: string; email?: string; phone?: string; notes?: string }
+): Promise<string> {
+  const trimmed = supplier.name.trim().slice(0, 160);
+  const supplierId = supplier.id?.trim() || slugifySupplierId(trimmed);
+  const path = `users/${uid}/suppliers/${supplierId}`;
+  const ref = doc(db, 'users', uid, 'suppliers', supplierId);
+  try {
+    const existing = await getDoc(ref);
+    if (!existing.exists()) {
+      await setDoc(ref, {
+        id: supplierId,
+        ownerId: uid,
+        name: trimmed || 'Supplier',
+        contactName: (supplier.contactName ?? '').trim().slice(0, 120),
+        email: (supplier.email ?? '').trim().slice(0, 254),
+        phone: (supplier.phone ?? '').trim().slice(0, 40),
+        notes: (supplier.notes ?? '').trim().slice(0, 1000),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(ref, {
+        name: trimmed || String(existing.data().name ?? 'Supplier'),
+        contactName: (supplier.contactName ?? String(existing.data().contactName ?? '')).trim().slice(0, 120),
+        email: (supplier.email ?? String(existing.data().email ?? '')).trim().slice(0, 254),
+        phone: (supplier.phone ?? String(existing.data().phone ?? '')).trim().slice(0, 40),
+        notes: (supplier.notes ?? String(existing.data().notes ?? '')).trim().slice(0, 1000),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return supplierId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteSupplierCloud(uid: string, supplierId: string): Promise<void> {
+  const path = `users/${uid}/suppliers/${supplierId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'suppliers', supplierId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 export async function fetchCloudSnapshot(uid: string): Promise<{
   snapshot: InventorySnapshotData;
   backups: CloudBackupRecord[];
@@ -498,6 +567,7 @@ export function subscribeCloudInventory(
     onActivities: (items: ActivityLog[]) => void;
     onBackups: (items: CloudBackupRecord[]) => void;
     onSettings: (settings: AppCloudSettings | null) => void;
+    onError?: (error: Error) => void;
   }
 ): Unsubscribe {
   const unsubs: Unsubscribe[] = [];
@@ -516,7 +586,11 @@ export function subscribeCloudInventory(
         onData(snap.docs.map((d) => mapper(d.data() as Record<string, unknown>)));
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, path);
+        try {
+          handleFirestoreError(error, OperationType.LIST, path);
+        } catch (wrapped) {
+          handlers.onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+        }
       }
     );
     unsubs.push(unsub);
@@ -916,11 +990,15 @@ export async function flushPendingSyncQueue(
   queue: PendingSyncOperation[]
 ): Promise<{
   remainingQueue: PendingSyncOperation[];
+  conflictOps: PendingSyncOperation[];
+  processedOpIds: string[];
   syncedCount: number;
   duplicateCount: number;
   conflictCount: number;
 }> {
   const remainingQueue: PendingSyncOperation[] = [];
+  const conflictOps: PendingSyncOperation[] = [];
+  const processedOpIds: string[] = [];
   let syncedCount = 0;
   let duplicateCount = 0;
   let conflictCount = 0;
@@ -933,6 +1011,7 @@ export async function flushPendingSyncQueue(
 
     if (op.status === 'conflict') {
       remainingQueue.push(op);
+      conflictOps.push(op);
       conflictCount += 1;
       continue;
     }
@@ -941,24 +1020,31 @@ export async function flushPendingSyncQueue(
     if (p.kind === 'upsert_category') {
       await pushCategoryToCloud(uid, p.category);
       syncedCount += 1;
+      processedOpIds.push(op.opId);
     } else if (p.kind === 'delete_category') {
       await deleteCategoryFromCloud(uid, p.categoryId);
       syncedCount += 1;
+      processedOpIds.push(op.opId);
     } else if (p.kind === 'upsert_unit') {
       await pushUnitToCloud(uid, p.unit);
       syncedCount += 1;
+      processedOpIds.push(op.opId);
     } else if (p.kind === 'delete_unit') {
       await deleteUnitFromCloud(uid, p.unitId);
       syncedCount += 1;
+      processedOpIds.push(op.opId);
     } else if (p.kind === 'upsert_material') {
       const res = await pushMaterialToCloud(uid, p.material, { baseUpdatedAt: p.baseUpdatedAt });
+      processedOpIds.push(op.opId);
       if (res.status === 'conflict') {
-        remainingQueue.push({
+        const conflictOp: PendingSyncOperation = {
           ...op,
           ownerId: uid,
           status: 'conflict',
           conflictReason: res.reason,
-        });
+        };
+        remainingQueue.push(conflictOp);
+        conflictOps.push(conflictOp);
         conflictCount += 1;
       } else {
         syncedCount += 1;
@@ -966,25 +1052,30 @@ export async function flushPendingSyncQueue(
     } else if (p.kind === 'archive_material') {
       await updateMaterialStatusInCloud(uid, p.materialId, p.status, p.updatedAt);
       syncedCount += 1;
+      processedOpIds.push(op.opId);
     } else if (p.kind === 'delete_material') {
       await deleteMaterialFromCloud(uid, p.materialId);
       syncedCount += 1;
+      processedOpIds.push(op.opId);
     } else if (p.kind === 'record_transaction') {
       const res = await executeAtomicCloudTransaction(uid, {
         queuedTransactionId: p.transaction.id,
         input: p.input,
         expectedPreviousStock: p.expectedPreviousStock,
       });
+      processedOpIds.push(op.opId);
       if (res.status === 'duplicate') {
         duplicateCount += 1;
       } else if (res.status === 'conflict') {
-        remainingQueue.push({
+        const conflictOp: PendingSyncOperation = {
           ...op,
           ownerId: uid,
           status: 'conflict',
           conflictReason: res.reason,
           serverStockAtConflict: res.serverStock,
-        });
+        };
+        remainingQueue.push(conflictOp);
+        conflictOps.push(conflictOp);
         conflictCount += 1;
       } else {
         syncedCount += 1;
@@ -994,13 +1085,16 @@ export async function flushPendingSyncQueue(
         transactionId: p.transactionId,
         materialId: p.materialId,
       });
+      processedOpIds.push(op.opId);
       if (!res.ok) {
-        remainingQueue.push({
+        const conflictOp: PendingSyncOperation = {
           ...op,
           ownerId: uid,
           status: 'conflict',
           conflictReason: res.error,
-        });
+        };
+        remainingQueue.push(conflictOp);
+        conflictOps.push(conflictOp);
         conflictCount += 1;
       } else {
         syncedCount += 1;
@@ -1008,16 +1102,19 @@ export async function flushPendingSyncQueue(
     } else if (p.kind === 'upsert_purchase_order') {
       await pushPurchaseOrderToCloud(uid, p.purchaseOrder);
       syncedCount += 1;
+      processedOpIds.push(op.opId);
     } else if (p.kind === 'delete_purchase_order') {
       await deletePurchaseOrderFromCloud(uid, p.purchaseOrderId);
       syncedCount += 1;
+      processedOpIds.push(op.opId);
     } else if (p.kind === 'record_activity') {
       await pushActivityToCloud(uid, p.activity);
       syncedCount += 1;
+      processedOpIds.push(op.opId);
     }
   }
 
-  return { remainingQueue, syncedCount, duplicateCount, conflictCount };
+  return { remainingQueue, conflictOps, processedOpIds, syncedCount, duplicateCount, conflictCount };
 }
 
 async function commitInBatches(operations: Array<(batch: ReturnType<typeof writeBatch>) => void>, pathContext: string) {
@@ -1083,21 +1180,40 @@ export async function migrateLocalDataToCloud(
     }
   }
 
+  let existingSupplierIds = new Set<string>();
+  try {
+    const existingSupSnap = await getDocs(
+      query(collection(db, 'users', uid, 'suppliers'), where('ownerId', '==', uid), limit(500))
+    );
+    existingSupplierIds = new Set(existingSupSnap.docs.map((d) => d.id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, `users/${uid}/suppliers`);
+  }
+
   for (const [supId, supName] of uniqueSuppliers.entries()) {
     const ref = doc(db, 'users', uid, 'suppliers', supId);
-    setupOps.push((batch) =>
-      batch.set(ref, {
-        id: supId,
-        ownerId: uid,
-        name: supName,
-        contactName: '',
-        email: '',
-        phone: '',
-        notes: '',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      })
-    );
+    if (existingSupplierIds.has(supId)) {
+      setupOps.push((batch) =>
+        batch.update(ref, {
+          name: supName,
+          updatedAt: serverTimestamp(),
+        })
+      );
+    } else {
+      setupOps.push((batch) =>
+        batch.set(ref, {
+          id: supId,
+          ownerId: uid,
+          name: supName,
+          contactName: '',
+          email: '',
+          phone: '',
+          notes: '',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        })
+      );
+    }
   }
 
   if (setupOps.length > 0) {
@@ -1462,9 +1578,17 @@ export function subscribeCloudWorkshopConfig(
     onWorkshopSettings: (settings: WorkshopSettings) => void;
     onWorkshopBranding: (branding: WorkshopBrandingAsset) => void;
     onTeamMembers: (members: TeamMember[]) => void;
+    onError?: (error: Error) => void;
   }
 ): Unsubscribe {
   const unsubs: Unsubscribe[] = [];
+  const notifyError = (error: unknown, op: OperationType, path: string) => {
+    try {
+      handleFirestoreError(error, op, path);
+    } catch (wrapped) {
+      handlers.onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+    }
+  };
 
   unsubs.push(
     onSnapshot(
@@ -1477,7 +1601,7 @@ export function subscribeCloudWorkshopConfig(
         }
       },
       (error) => {
-        handleFirestoreError(error, OperationType.GET, `users/${uid}/workshopSettings/default`);
+        notifyError(error, OperationType.GET, `users/${uid}/workshopSettings/default`);
       }
     )
   );
@@ -1493,7 +1617,7 @@ export function subscribeCloudWorkshopConfig(
         }
       },
       (error) => {
-        handleFirestoreError(error, OperationType.GET, `users/${uid}/workshopBranding/logo`);
+        notifyError(error, OperationType.GET, `users/${uid}/workshopBranding/logo`);
       }
     )
   );
@@ -1509,7 +1633,7 @@ export function subscribeCloudWorkshopConfig(
         handlers.onTeamMembers(items);
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, `users/${uid}/teamMembers`);
+        notifyError(error, OperationType.LIST, `users/${uid}/teamMembers`);
       }
     )
   );
@@ -1688,4 +1812,141 @@ export async function deleteTeamMemberCloud(uid: string, memberId: string): Prom
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
+}
+
+async function deleteCollectionForOwner(uid: string, subcol: string): Promise<void> {
+  const path = `users/${uid}/${subcol}`;
+  while (true) {
+    let docsToDelete;
+    try {
+      const snap = await getDocs(
+        query(collection(db, 'users', uid, subcol), where('ownerId', '==', uid), limit(350))
+      );
+      if (snap.empty) break;
+      docsToDelete = snap.docs;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+
+    const batch = writeBatch(db);
+    docsToDelete.forEach((d) => batch.delete(d.ref));
+    try {
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, path);
+    }
+
+    if (docsToDelete.length < 350) break;
+  }
+}
+
+export async function deleteAllWorkshopDataCloud(uid: string): Promise<void> {
+  const collectionsToClear = [
+    'transactions',
+    'purchaseOrders',
+    'activities',
+    'materials',
+    'suppliers',
+    'categories',
+    'units',
+    'counters',
+  ];
+  for (const colName of collectionsToClear) {
+    await deleteCollectionForOwner(uid, colName);
+  }
+}
+
+export async function restoreAllWorkshopDataCloud(
+  uid: string,
+  snapshot: InventorySnapshotData
+): Promise<{
+  restoredMaterials: number;
+  restoredCategories: number;
+  restoredUnits: number;
+  restoredTransactions: number;
+  restoredPurchaseOrders: number;
+}> {
+  await deleteAllWorkshopDataCloud(uid);
+
+  const normalizedMaterials = snapshot.materials.map(normalizeMaterialForCloud);
+  const materialIds = new Set(normalizedMaterials.map((m) => m.id));
+
+  const catalogOps: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+  for (const c of snapshot.categories) {
+    catalogOps.push((b) =>
+      b.set(doc(db, 'users', uid, 'categories', c.id), toFirestoreCategoryCreate(uid, c))
+    );
+  }
+  for (const u of snapshot.units) {
+    catalogOps.push((b) => b.set(doc(db, 'users', uid, 'units', u.id), toFirestoreUnitCreate(uid, u)));
+  }
+
+  const uniqueSuppliers = new Map<string, string>();
+  for (const m of normalizedMaterials) {
+    catalogOps.push((b) =>
+      b.set(doc(db, 'users', uid, 'materials', m.id), toFirestoreMaterialCreate(uid, m))
+    );
+    if (m.supplier.trim()) {
+      uniqueSuppliers.set(slugifySupplierId(m.supplier), m.supplier.trim().slice(0, 160));
+    }
+  }
+  for (const po of snapshot.purchaseOrders ?? []) {
+    if (po.supplierName.trim()) {
+      uniqueSuppliers.set(slugifySupplierId(po.supplierName), po.supplierName.trim().slice(0, 160));
+    }
+  }
+
+  for (const [supId, supName] of uniqueSuppliers.entries()) {
+    catalogOps.push((b) =>
+      b.set(doc(db, 'users', uid, 'suppliers', supId), {
+        id: supId,
+        ownerId: uid,
+        name: supName,
+        contactName: '',
+        email: '',
+        phone: '',
+        notes: '',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+    );
+  }
+
+  if (catalogOps.length > 0) {
+    await commitInBatches(catalogOps, `users/${uid}/restore-all-catalog`);
+  }
+
+  const validTransactions = snapshot.transactions.filter((t) => materialIds.has(t.materialId));
+  const validPurchaseOrders = (snapshot.purchaseOrders ?? []).filter(
+    (po) => Array.isArray(po.items) && po.items.length >= 1
+  );
+
+  const ledgerOps: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+  for (const t of validTransactions) {
+    ledgerOps.push((b) =>
+      b.set(doc(db, 'users', uid, 'transactions', t.id), toFirestoreTransactionCreate(uid, t))
+    );
+  }
+  for (const a of snapshot.activities) {
+    ledgerOps.push((b) =>
+      b.set(doc(db, 'users', uid, 'activities', a.id), toFirestoreActivityCreate(uid, a))
+    );
+  }
+  for (const po of validPurchaseOrders) {
+    ledgerOps.push((b) =>
+      b.set(doc(db, 'users', uid, 'purchaseOrders', po.id), toFirestorePurchaseOrderCreate(uid, po))
+    );
+  }
+
+  if (ledgerOps.length > 0) {
+    await commitInBatches(ledgerOps, `users/${uid}/restore-all-ledger`);
+  }
+
+  return {
+    restoredMaterials: normalizedMaterials.length,
+    restoredCategories: snapshot.categories.length,
+    restoredUnits: snapshot.units.length,
+    restoredTransactions: validTransactions.length,
+    restoredPurchaseOrders: validPurchaseOrders.length,
+  };
 }

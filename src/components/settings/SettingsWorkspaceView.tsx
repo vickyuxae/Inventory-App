@@ -187,6 +187,8 @@ export const SettingsWorkspaceView: React.FC<SettingsWorkspaceViewProps> = ({
     exportSuppliersData,
     previewImportJson,
     confirmImportBundle,
+    restoreAllData,
+    deleteAllData,
   } = useInventory();
 
   const {
@@ -274,6 +276,11 @@ export const SettingsWorkspaceView: React.FC<SettingsWorkspaceViewProps> = ({
     plan: ImportMergePlan;
   } | null>(null);
   const [restoreFileConfirmOpen, setRestoreFileConfirmOpen] = useState(false);
+  const [restoreAllModalOpen, setRestoreAllModalOpen] = useState(false);
+  const [restoreAllSource, setRestoreAllSource] = useState<'latest_backup' | 'default_dataset'>('default_dataset');
+  const [restoreAllBusy, setRestoreAllBusy] = useState(false);
+  const [deleteDataConfirmOpen, setDeleteDataConfirmOpen] = useState(false);
+  const [deleteDataBusy, setDeleteDataBusy] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [restoreStatusMsg, setRestoreStatusMsg] = useState<string | null>(null);
   const [restoreBusy, setRestoreBusy] = useState(false);
@@ -434,6 +441,39 @@ export const SettingsWorkspaceView: React.FC<SettingsWorkspaceViewProps> = ({
       setRestoreStatusMsg(res.summary ?? 'Backup restored safely.');
     } else {
       setRestoreError(res.error ?? 'Failed to restore backup.');
+    }
+  };
+
+  const openRestoreAllModal = () => {
+    setRestoreError(null);
+    setRestoreStatusMsg(null);
+    setRestoreAllSource(cloudBackups.length > 0 ? 'latest_backup' : 'default_dataset');
+    setRestoreAllModalOpen(true);
+  };
+
+  const handleConfirmRestoreAllData = async () => {
+    setRestoreAllBusy(true);
+    setRestoreError(null);
+    const res = await restoreAllData({ source: restoreAllSource });
+    setRestoreAllBusy(false);
+    setRestoreAllModalOpen(false);
+    if (res.ok) {
+      setRestoreStatusMsg(res.summary ?? 'All workshop data has been restored.');
+    } else {
+      setRestoreError(res.error ?? 'Failed to restore workshop data.');
+    }
+  };
+
+  const handleConfirmDeleteAllData = async () => {
+    setDeleteDataBusy(true);
+    setRestoreError(null);
+    const res = await deleteAllData();
+    setDeleteDataBusy(false);
+    setDeleteDataConfirmOpen(false);
+    if (res.ok) {
+      setRestoreStatusMsg('All workshop inventory data has been deleted.');
+    } else {
+      setRestoreError(res.error ?? 'Failed to delete workshop data.');
     }
   };
 
@@ -2444,6 +2484,15 @@ export const SettingsWorkspaceView: React.FC<SettingsWorkspaceViewProps> = ({
                       <span>Save Cloud Snapshot</span>
                     </button>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={openRestoreAllModal}
+                    className="inline-flex items-center gap-2 rounded-lg border border-[#9A5B25]/40 bg-[#9A5B25]/10 px-4 py-2 text-xs font-semibold text-[#9A5B25] hover:bg-[#9A5B25]/20 dark:border-[#D49152]/40 dark:bg-[#9A5B25]/15 dark:text-[#E5A96F] cursor-pointer"
+                  >
+                    <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                    <span>Restore All Data</span>
+                  </button>
                 </div>
 
                 {restoreError && (
@@ -2607,6 +2656,67 @@ export const SettingsWorkspaceView: React.FC<SettingsWorkspaceViewProps> = ({
                       >
                         <Download className="h-3.5 w-3.5" />
                         JSON
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Restore All Data & Delete All Data (Danger Zone) */}
+              <div className="rounded-xl border border-red-200 bg-white p-6 dark:border-red-900/50 dark:bg-[#1C1B19]">
+                <h2 className="font-display text-base font-semibold text-stone-900 dark:text-stone-100">
+                  Data Recovery &amp; Danger Zone
+                </h2>
+                <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
+                  Restore your full workshop dataset or permanently delete all inventory records from this device{user && isVerified ? ' and cloud workspace' : ''}.
+                </p>
+
+                <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div className="flex flex-col justify-between rounded-lg border border-stone-200 p-4 dark:border-stone-800">
+                    <div>
+                      <div className="text-sm font-semibold text-stone-900 dark:text-stone-100">
+                        Restore All Data
+                      </div>
+                      <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
+                        {cloudBackups.length > 0
+                          ? 'Restore your complete inventory, categories, units, and transactions from your latest cloud snapshot or reset to the default workshop catalog.'
+                          : 'Restore all default workshop categories, measurement units, sample materials, transactions, and settings.'}
+                      </p>
+                    </div>
+                    <div className="mt-4">
+                      <button
+                        type="button"
+                        onClick={openRestoreAllModal}
+                        disabled={restoreAllBusy || deleteDataBusy}
+                        className="inline-flex items-center gap-2 rounded-lg bg-[#9A5B25] px-4 py-2 text-xs font-medium text-white hover:bg-[#824B1D] disabled:opacity-50 cursor-pointer"
+                      >
+                        <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                        <span>Restore All Data</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col justify-between rounded-lg border border-red-200 bg-red-50/50 p-4 dark:border-red-900/60 dark:bg-red-950/20">
+                    <div>
+                      <div className="text-sm font-semibold text-red-700 dark:text-red-400">
+                        Delete All Workshop Data
+                      </div>
+                      <p className="mt-1 text-xs text-red-600/90 dark:text-red-300/80">
+                        Permanently removes all materials, categories, units, transactions, purchase orders, suppliers, and activity logs. Your login account stays intact.
+                      </p>
+                    </div>
+                    <div className="mt-4">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRestoreError(null);
+                          setDeleteDataConfirmOpen(true);
+                        }}
+                        disabled={deleteDataBusy || restoreAllBusy}
+                        className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50 cursor-pointer"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        <span>Delete Data</span>
                       </button>
                     </div>
                   </div>
@@ -2909,8 +3019,113 @@ export const SettingsWorkspaceView: React.FC<SettingsWorkspaceViewProps> = ({
         message="Non-duplicate records from the selected backup file will be merged safely into your workshop without overwriting existing items."
         confirmLabel={restoreBusy ? 'Restoring...' : 'Restore Backup'}
         tone="warning"
+        busy={restoreBusy}
         onCancel={() => setRestoreFileConfirmOpen(false)}
         onConfirm={() => void handleConfirmFileRestore()}
+      />
+
+      {restoreAllModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="restore-all-dialog-title"
+        >
+          <div className="w-full max-w-md rounded-xl border border-stone-200 bg-white p-6 shadow-xl dark:border-stone-800 dark:bg-[#1C1B19]">
+            <h3
+              id="restore-all-dialog-title"
+              className="text-base font-semibold text-stone-900 dark:text-stone-100"
+            >
+              Restore All Workshop Data?
+            </h3>
+            <p className="mt-2 text-sm leading-relaxed text-stone-600 dark:text-stone-300">
+              {cloudBackups.length > 0
+                ? 'Choose which full dataset to restore across your workshop inventory and connected devices. Current inventory records will be replaced cleanly.'
+                : 'This will restore all default workshop categories, measurement units, sample materials, stock transactions, document counters, and default settings.'}
+            </p>
+
+            {cloudBackups.length > 0 && (
+              <div className="mt-4 space-y-2.5">
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-stone-200 p-3 text-xs hover:bg-stone-50 dark:border-stone-700 dark:hover:bg-[#252320]">
+                  <input
+                    type="radio"
+                    name="restore-all-source"
+                    checked={restoreAllSource === 'latest_backup'}
+                    onChange={() => setRestoreAllSource('latest_backup')}
+                    className="mt-0.5 accent-[#9A5B25]"
+                  />
+                  <div>
+                    <div className="font-semibold text-stone-900 dark:text-stone-100">
+                      Latest Cloud Snapshot ({cloudBackups[0].label})
+                    </div>
+                    <div className="mt-0.5 text-stone-500 dark:text-stone-400">
+                      {formatDateTimeWithSettings(
+                        cloudBackups[0].createdAt,
+                        workshopSettings.general
+                      )}{' '}
+                      · {cloudBackups[0].summaryCounts.materials} materials ·{' '}
+                      {cloudBackups[0].summaryCounts.transactions} transactions
+                    </div>
+                  </div>
+                </label>
+
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-stone-200 p-3 text-xs hover:bg-stone-50 dark:border-stone-700 dark:hover:bg-[#252320]">
+                  <input
+                    type="radio"
+                    name="restore-all-source"
+                    checked={restoreAllSource === 'default_dataset'}
+                    onChange={() => setRestoreAllSource('default_dataset')}
+                    className="mt-0.5 accent-[#9A5B25]"
+                  />
+                  <div>
+                    <div className="font-semibold text-stone-900 dark:text-stone-100">
+                      Default Workshop Starter Dataset
+                    </div>
+                    <div className="mt-0.5 text-stone-500 dark:text-stone-400">
+                      Restores 7 categories, 17 units, 9 sample materials, 7 transactions, and default settings.
+                    </div>
+                  </div>
+                </label>
+              </div>
+            )}
+
+            <div className="mt-6 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setRestoreAllModalOpen(false)}
+                disabled={restoreAllBusy}
+                className="rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleConfirmRestoreAllData()}
+                disabled={restoreAllBusy}
+                className="rounded-lg bg-[#9A5B25] px-4 py-2 text-sm font-medium text-white hover:bg-[#824B1D] disabled:opacity-50 cursor-pointer"
+              >
+                {restoreAllBusy ? 'Restoring...' : 'Restore All Data'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        isOpen={deleteDataConfirmOpen}
+        title="Delete All Workshop Data?"
+        message={`This will permanently delete all materials, categories, units, stock transactions, purchase orders, suppliers, and activity logs from this device${
+          user && isVerified ? ' and your synchronized cloud workspace' : ''
+        }. This action cannot be undone unless you restore from a backup.`}
+        confirmLabel={deleteDataBusy ? 'Deleting...' : 'Delete'}
+        cancelLabel="Cancel"
+        tone="danger"
+        confirmDelaySeconds={5}
+        busy={deleteDataBusy}
+        onCancel={() => {
+          if (!deleteDataBusy) setDeleteDataConfirmOpen(false);
+        }}
+        onConfirm={() => void handleConfirmDeleteAllData()}
       />
     </div>
   );

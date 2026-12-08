@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { auth, isFirebaseConfigured } from '../lib/firebase';
+import { auth, formatFirestoreErrorForUser, isFirebaseConfigured } from '../lib/firebase';
 import {
   applyEmailVerificationCode,
   changeUserPassword,
@@ -137,6 +137,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setProfile(userProfile);
       } catch (err) {
         console.error('Failed to load user profile:', err);
+        setAuthError(formatFirestoreErrorForUser(err));
       } finally {
         setAuthReady(true);
       }
