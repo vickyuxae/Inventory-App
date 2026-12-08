@@ -1,0 +1,650 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Connection health check document (read-only for authenticated users)
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // --- Global Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isEmailVerified() && isOwner(userId);
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalNonNegativeNumber(data, key) {
+      return !(key in data) || (data[key] is number && data[key] >= 0);
+    }
+
+    function isBoundedStringList(listVal, maxLen) {
+      return listVal is list
+        && listVal.size() <= maxLen
+        && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 120));
+    }
+
+    function isWorkshopAdmin(userId) {
+      return isVerifiedOwner(userId)
+        && (
+          !exists(/databases/$(database)/documents/users/$(userId))
+          || get(/databases/$(database)/documents/users/$(userId)).data.role in ['owner', 'admin']
+        );
+    }
+
+    function allowsNegativeStock(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/workshopSettings/default)
+        && get(/databases/$(database)/documents/users/$(userId)/workshopSettings/default).data.inventoryPrefs.allowNegativeStock == true;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'workshopName', 'phoneNumber', 'photoURL', 'role', 'lastLoginAt', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && isOptionalString(data, 'workshopName', 160)
+        && isOptionalString(data, 'phoneNumber', 40)
+        && isOptionalString(data, 'photoURL', 500)
+        && data.role in ['owner', 'admin', 'manager', 'staff']
+        && isOptionalString(data, 'lastLoginAt', 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCategory(data, userId, categoryId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'isDefault', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'description', 'subcategories', 'isDefault', 'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == categoryId
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && isOptionalString(data, 'description', 1000)
+        && (!('subcategories' in data) || isBoundedStringList(data.subcategories, 50))
+        && data.isDefault is bool
+        && isOptionalString(data, 'clientCreatedAt', 64)
+        && isOptionalString(data, 'clientUpdatedAt', 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUnit(data, userId, unitId) {
+      return data.keys().hasAll(['id', 'ownerId', 'code', 'name', 'dimensionType', 'isDefault', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'code', 'name', 'dimensionType', 'description', 'isDefault', 'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == unitId
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 32
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.dimensionType in ['Count', 'Area', 'Volume', 'Length', 'Weight', 'Liquid', 'Packaging', 'Custom']
+        && isOptionalString(data, 'description', 500)
+        && data.isDefault is bool
+        && isOptionalString(data, 'clientCreatedAt', 64)
+        && isOptionalString(data, 'clientUpdatedAt', 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupplier(data, userId, supplierId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'contactName', 'email', 'phone', 'notes', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == supplierId
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && isOptionalString(data, 'contactName', 120)
+        && isOptionalString(data, 'email', 254)
+        && isOptionalString(data, 'phone', 40)
+        && isOptionalString(data, 'notes', 1000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMaterial(data, userId, materialId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'materialCode', 'materialName', 'categoryId', 'unitId',
+          'currentStock', 'purchasePrice', 'minimumStock', 'maximumStock', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'materialCode', 'materialName', 'categoryId', 'subcategory',
+          'description', 'brand', 'materialGrade', 'thickness', 'length', 'width', 'color',
+          'unitId', 'currentStock', 'purchasePrice', 'minimumStock', 'maximumStock',
+          'storageLocation', 'supplier', 'notes', 'status',
+          'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == materialId
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.materialCode is string && data.materialCode.size() >= 1 && data.materialCode.size() <= 64
+        && data.materialName is string && data.materialName.size() >= 1 && data.materialName.size() <= 200
+        && data.categoryId is string && isValidId(data.categoryId)
+        && isOptionalString(data, 'subcategory', 120)
+        && isOptionalString(data, 'description', 2000)
+        && isOptionalString(data, 'brand', 120)
+        && isOptionalString(data, 'materialGrade', 120)
+        && isOptionalString(data, 'thickness', 64)
+        && isOptionalString(data, 'length', 64)
+        && isOptionalString(data, 'width', 64)
+        && isOptionalString(data, 'color', 120)
+        && data.unitId is string && isValidId(data.unitId)
+        && data.currentStock is number && (data.currentStock >= 0 || allowsNegativeStock(userId))
+        && data.purchasePrice is number && data.purchasePrice >= 0
+        && data.minimumStock is number && data.minimumStock >= 0
+        && data.maximumStock is number && data.maximumStock >= data.minimumStock
+        && isOptionalString(data, 'storageLocation', 200)
+        && isOptionalString(data, 'supplier', 200)
+        && isOptionalString(data, 'notes', 2000)
+        && data.status in ['Active', 'Archived']
+        && isOptionalString(data, 'clientCreatedAt', 64)
+        && isOptionalString(data, 'clientUpdatedAt', 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data, userId, transactionId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'materialId', 'type', 'quantity', 'stockDelta',
+          'previousStock', 'newStock', 'unitCost', 'totalValue', 'transactionDate', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'materialId', 'type', 'quantity', 'stockDelta',
+          'previousStock', 'newStock', 'unitCost', 'totalValue', 'reference',
+          'documentNumber', 'reasonOrDepartment', 'counterparty', 'performedBy',
+          'transactionDate', 'notes', 'projectName', 'purchaseOrderId',
+          'issuedQuantity', 'returnedQuantity', 'wastageQuantity', 'approvedBy',
+          'clientCreatedAt', 'createdAt'
+        ])
+        && data.id is string && data.id == transactionId
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.materialId is string && isValidId(data.materialId)
+        && data.type in ['incoming', 'usage', 'return_to_stock', 'return_to_supplier', 'wastage', 'adjustment']
+        && data.quantity is number && data.quantity > 0
+        && data.stockDelta is number && data.stockDelta != 0
+        && data.previousStock is number
+        && data.newStock is number && (data.newStock >= 0 || allowsNegativeStock(userId))
+        && data.unitCost is number && data.unitCost >= 0
+        && data.totalValue is number && data.totalValue >= 0
+        && isOptionalString(data, 'reference', 200)
+        && isOptionalString(data, 'documentNumber', 64)
+        && isOptionalString(data, 'reasonOrDepartment', 200)
+        && isOptionalString(data, 'counterparty', 200)
+        && isOptionalString(data, 'performedBy', 120)
+        && data.transactionDate is string && data.transactionDate.size() >= 4 && data.transactionDate.size() <= 32
+        && isOptionalString(data, 'notes', 2000)
+        && isOptionalString(data, 'projectName', 160)
+        && isOptionalString(data, 'purchaseOrderId', 128)
+        && isOptionalNonNegativeNumber(data, 'issuedQuantity')
+        && isOptionalNonNegativeNumber(data, 'returnedQuantity')
+        && isOptionalNonNegativeNumber(data, 'wastageQuantity')
+        && isOptionalString(data, 'approvedBy', 120)
+        && isOptionalString(data, 'clientCreatedAt', 64)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidActivity(data, userId, activityId) {
+      return data.keys().hasAll(['id', 'ownerId', 'entityType', 'entityId', 'entityLabel', 'action', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'entityType', 'entityId', 'entityLabel', 'action', 'summary', 'clientTimestamp', 'createdAt'])
+        && data.id is string && data.id == activityId
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.entityType in ['material', 'category', 'unit', 'transaction', 'purchase_order']
+        && data.entityId is string && data.entityId.size() <= 128
+        && data.entityLabel is string && data.entityLabel.size() <= 300
+        && data.action in ['created', 'updated', 'archived', 'restored', 'deleted', 'received', 'issued', 'returned', 'wasted', 'adjusted']
+        && data.summary is string && data.summary.size() <= 500
+        && isOptionalString(data, 'clientTimestamp', 64)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBackup(data, userId, backupId) {
+      return data.keys().hasAll(['id', 'ownerId', 'label', 'summaryCounts', 'snapshot', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'label', 'summaryCounts', 'snapshot', 'clientCreatedAt', 'createdAt'])
+        && data.id is string && data.id == backupId
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 160
+        && data.summaryCounts is map
+        && data.snapshot is map
+        && isOptionalString(data, 'clientCreatedAt', 64)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSettings(data, userId, settingId) {
+      return data.keys().hasAll(['id', 'ownerId', 'theme', 'autoSyncEnabled', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'theme', 'autoSyncEnabled', 'lastSyncAt', 'updatedAt'])
+        && data.id is string && data.id == settingId
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.theme in ['light', 'dark']
+        && data.autoSyncEnabled is bool
+        && isOptionalString(data, 'lastSyncAt', 64)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPurchaseOrder(data, userId, poId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'poNumber', 'orderDate', 'supplierName',
+          'status', 'items', 'totalAmount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'poNumber', 'orderDate', 'expectedDeliveryDate',
+          'supplierName', 'supplierContact', 'status', 'items',
+          'totalOrderedQty', 'totalReceivedQty', 'totalPendingQty', 'totalAmount',
+          'notes', 'preparedBy', 'approvedBy',
+          'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == poId
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.poNumber is string && data.poNumber.size() >= 1 && data.poNumber.size() <= 64
+        && data.orderDate is string && data.orderDate.size() >= 4 && data.orderDate.size() <= 32
+        && isOptionalString(data, 'expectedDeliveryDate', 32)
+        && data.supplierName is string && data.supplierName.size() >= 1 && data.supplierName.size() <= 160
+        && isOptionalString(data, 'supplierContact', 120)
+        && data.status in ['Draft', 'Ordered', 'Partially Received', 'Received', 'Cancelled']
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 100 && data.items[0] is map
+        && isOptionalNonNegativeNumber(data, 'totalOrderedQty')
+        && isOptionalNonNegativeNumber(data, 'totalReceivedQty')
+        && isOptionalNonNegativeNumber(data, 'totalPendingQty')
+        && data.totalAmount is number && data.totalAmount >= 0
+        && isOptionalString(data, 'notes', 2000)
+        && isOptionalString(data, 'preparedBy', 120)
+        && isOptionalString(data, 'approvedBy', 120)
+        && isOptionalString(data, 'clientCreatedAt', 64)
+        && isOptionalString(data, 'clientUpdatedAt', 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      // Allow owner to read their own profile (even prior to email verification so UI shows profile + verification prompt)
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().role in ['owner', 'admin']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'workshopName', 'phoneNumber', 'photoURL', 'lastLoginAt', 'updatedAt']);
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // Categories
+      match /categories/{categoryId} {
+        allow get: if isValidId(userId) && isValidId(categoryId) && isVerifiedOwner(userId);
+        allow list: if isValidId(userId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(categoryId)
+          && isVerifiedOwner(userId)
+          && isValidCategory(incoming(), userId, categoryId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidId(categoryId)
+          && isVerifiedOwner(userId)
+          && isValidCategory(incoming(), userId, categoryId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'subcategories', 'clientUpdatedAt', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(categoryId) && isVerifiedOwner(userId);
+      }
+
+      // Units
+      match /units/{unitId} {
+        allow get: if isValidId(userId) && isValidId(unitId) && isVerifiedOwner(userId);
+        allow list: if isValidId(userId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(unitId)
+          && isVerifiedOwner(userId)
+          && isValidUnit(incoming(), userId, unitId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidId(unitId)
+          && isVerifiedOwner(userId)
+          && isValidUnit(incoming(), userId, unitId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'dimensionType', 'description', 'clientUpdatedAt', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(unitId) && isVerifiedOwner(userId);
+      }
+
+      // Suppliers
+      match /suppliers/{supplierId} {
+        allow get: if isValidId(userId) && isValidId(supplierId) && isVerifiedOwner(userId);
+        allow list: if isValidId(userId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(supplierId)
+          && isVerifiedOwner(userId)
+          && isValidSupplier(incoming(), userId, supplierId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidId(supplierId)
+          && isVerifiedOwner(userId)
+          && isValidSupplier(incoming(), userId, supplierId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'contactName', 'email', 'phone', 'notes', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(supplierId) && isVerifiedOwner(userId);
+      }
+
+      // Materials
+      match /materials/{materialId} {
+        allow get: if isValidId(userId) && isValidId(materialId) && isVerifiedOwner(userId);
+        allow list: if isValidId(userId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(materialId)
+          && isVerifiedOwner(userId)
+          && isValidMaterial(incoming(), userId, materialId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidId(materialId)
+          && isVerifiedOwner(userId)
+          && isValidMaterial(incoming(), userId, materialId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Full catalog edit
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'materialCode', 'materialName', 'categoryId', 'subcategory', 'description',
+              'brand', 'materialGrade', 'thickness', 'length', 'width', 'color', 'unitId',
+              'currentStock', 'purchasePrice', 'minimumStock', 'maximumStock',
+              'storageLocation', 'supplier', 'notes', 'status', 'clientUpdatedAt', 'updatedAt'
+            ])
+            ||
+            // Stock movement atomic update
+            incoming().diff(existing()).affectedKeys().hasOnly(['currentStock', 'purchasePrice', 'clientUpdatedAt', 'updatedAt'])
+            ||
+            // Archive / Restore toggle
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'clientUpdatedAt', 'updatedAt'])
+          );
+
+        allow delete: if isValidId(userId) && isValidId(materialId) && isVerifiedOwner(userId);
+      }
+
+      // Stock Transactions (Immutable Ledger Entries; Reversal deletes entry)
+      match /transactions/{transactionId} {
+        allow get: if isValidId(userId) && isValidId(transactionId) && isVerifiedOwner(userId);
+        allow list: if isValidId(userId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(transactionId)
+          && isVerifiedOwner(userId)
+          && isValidTransaction(incoming(), userId, transactionId)
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId)/materials/$(incoming().materialId));
+
+        allow update: if false;
+
+        allow delete: if isValidId(userId) && isValidId(transactionId) && isVerifiedOwner(userId);
+      }
+
+      // Activity Audit Logs
+      match /activities/{activityId} {
+        allow get: if isValidId(userId) && isValidId(activityId) && isVerifiedOwner(userId);
+        allow list: if isValidId(userId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(activityId)
+          && isVerifiedOwner(userId)
+          && isValidActivity(incoming(), userId, activityId)
+          && incoming().createdAt == request.time;
+
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(activityId) && isVerifiedOwner(userId);
+      }
+
+      // Cloud Backups
+      match /backups/{backupId} {
+        allow get: if isValidId(userId) && isValidId(backupId) && isVerifiedOwner(userId);
+        allow list: if isValidId(userId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(backupId)
+          && isVerifiedOwner(userId)
+          && isValidBackup(incoming(), userId, backupId)
+          && incoming().createdAt == request.time;
+
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(backupId) && isVerifiedOwner(userId);
+      }
+
+      // App Settings
+      match /settings/{settingId} {
+        allow get: if isValidId(userId) && isValidId(settingId) && isVerifiedOwner(userId);
+        allow list: if isValidId(userId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(settingId)
+          && isVerifiedOwner(userId)
+          && isValidSettings(incoming(), userId, settingId)
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidId(settingId)
+          && isVerifiedOwner(userId)
+          && isValidSettings(incoming(), userId, settingId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['theme', 'autoSyncEnabled', 'lastSyncAt', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(settingId) && isVerifiedOwner(userId);
+      }
+
+      // Workshop Profile & General Settings (Admin-only write)
+      match /workshopSettings/{settingId} {
+        allow get: if isValidId(userId) && isValidId(settingId) && isVerifiedOwner(userId);
+        allow list: if isValidId(userId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(settingId)
+          && isWorkshopAdmin(userId)
+          && incoming().keys().hasAll(['id', 'ownerId', 'profile', 'pdfBranding', 'general', 'inventoryPrefs', 'numbering', 'updatedAt'])
+          && incoming().keys().hasOnly(['id', 'ownerId', 'profile', 'pdfBranding', 'general', 'inventoryPrefs', 'numbering', 'clientUpdatedAt', 'updatedAt'])
+          && incoming().id == settingId
+          && incoming().ownerId == userId
+          && incoming().profile is map
+          && incoming().pdfBranding is map
+          && incoming().general is map
+          && incoming().inventoryPrefs is map
+          && incoming().numbering is map
+          && isOptionalString(incoming(), 'clientUpdatedAt', 64)
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidId(settingId)
+          && isWorkshopAdmin(userId)
+          && incoming().keys().hasAll(['id', 'ownerId', 'profile', 'pdfBranding', 'general', 'inventoryPrefs', 'numbering', 'updatedAt'])
+          && incoming().keys().hasOnly(['id', 'ownerId', 'profile', 'pdfBranding', 'general', 'inventoryPrefs', 'numbering', 'clientUpdatedAt', 'updatedAt'])
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().profile is map
+          && incoming().pdfBranding is map
+          && incoming().general is map
+          && incoming().inventoryPrefs is map
+          && incoming().numbering is map
+          && isOptionalString(incoming(), 'clientUpdatedAt', 64)
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['profile', 'pdfBranding', 'general', 'inventoryPrefs', 'numbering', 'clientUpdatedAt', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(settingId) && isWorkshopAdmin(userId);
+      }
+
+      // Workshop Logo Asset (Compact isolated document, Admin-only write)
+      match /workshopBranding/{brandingId} {
+        allow get: if isValidId(userId) && isValidId(brandingId) && isVerifiedOwner(userId);
+        allow list: if isValidId(userId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(brandingId)
+          && isWorkshopAdmin(userId)
+          && incoming().keys().hasAll(['id', 'ownerId', 'logoDataUrl', 'updatedAt'])
+          && incoming().keys().hasOnly(['id', 'ownerId', 'logoDataUrl', 'logoMimeType', 'logoWidth', 'logoHeight', 'clientUpdatedAt', 'updatedAt'])
+          && incoming().id == brandingId
+          && incoming().ownerId == userId
+          && incoming().logoDataUrl is string && incoming().logoDataUrl.size() <= 250000
+          && isOptionalString(incoming(), 'logoMimeType', 64)
+          && (!('logoWidth' in incoming()) || incoming().logoWidth is number)
+          && (!('logoHeight' in incoming()) || incoming().logoHeight is number)
+          && isOptionalString(incoming(), 'clientUpdatedAt', 64)
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidId(brandingId)
+          && isWorkshopAdmin(userId)
+          && incoming().keys().hasAll(['id', 'ownerId', 'logoDataUrl', 'updatedAt'])
+          && incoming().keys().hasOnly(['id', 'ownerId', 'logoDataUrl', 'logoMimeType', 'logoWidth', 'logoHeight', 'clientUpdatedAt', 'updatedAt'])
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().logoDataUrl is string && incoming().logoDataUrl.size() <= 250000
+          && isOptionalString(incoming(), 'logoMimeType', 64)
+          && (!('logoWidth' in incoming()) || incoming().logoWidth is number)
+          && (!('logoHeight' in incoming()) || incoming().logoHeight is number)
+          && isOptionalString(incoming(), 'clientUpdatedAt', 64)
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['logoDataUrl', 'logoMimeType', 'logoWidth', 'logoHeight', 'clientUpdatedAt', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(brandingId) && isWorkshopAdmin(userId);
+      }
+
+      // Atomic Document Counters
+      match /counters/{counterId} {
+        allow get: if isValidId(userId) && isValidId(counterId) && isVerifiedOwner(userId);
+        allow list: if isValidId(userId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(counterId)
+          && isVerifiedOwner(userId)
+          && incoming().keys().hasAll(['id', 'ownerId', 'prefix', 'lastSequence', 'year', 'updatedAt'])
+          && incoming().keys().hasOnly(['id', 'ownerId', 'prefix', 'lastSequence', 'year', 'updatedAt'])
+          && incoming().id == counterId
+          && incoming().ownerId == userId
+          && incoming().prefix is string && incoming().prefix.size() <= 24
+          && incoming().lastSequence is number && incoming().lastSequence >= 0
+          && incoming().year is number && incoming().year >= 2000
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidId(counterId)
+          && isVerifiedOwner(userId)
+          && incoming().keys().hasAll(['id', 'ownerId', 'prefix', 'lastSequence', 'year', 'updatedAt'])
+          && incoming().keys().hasOnly(['id', 'ownerId', 'prefix', 'lastSequence', 'year', 'updatedAt'])
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().prefix is string && incoming().prefix.size() <= 24
+          && incoming().lastSequence is number && incoming().lastSequence >= 0
+          && incoming().year is number && incoming().year >= 2000
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['prefix', 'lastSequence', 'year', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(counterId) && isVerifiedOwner(userId);
+      }
+
+      // Workshop Team Members (Admin-only write)
+      match /teamMembers/{memberId} {
+        allow get: if isValidId(userId) && isValidId(memberId) && isVerifiedOwner(userId);
+        allow list: if isValidId(userId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(memberId)
+          && isWorkshopAdmin(userId)
+          && incoming().keys().hasAll(['id', 'ownerId', 'fullName', 'role', 'status', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['id', 'ownerId', 'fullName', 'email', 'phoneNumber', 'role', 'department', 'status', 'notes', 'createdAt', 'updatedAt'])
+          && incoming().id == memberId
+          && incoming().ownerId == userId
+          && incoming().fullName is string && incoming().fullName.size() >= 1 && incoming().fullName.size() <= 120
+          && isOptionalString(incoming(), 'email', 254)
+          && isOptionalString(incoming(), 'phoneNumber', 40)
+          && incoming().role in ['admin', 'manager', 'operator', 'viewer']
+          && isOptionalString(incoming(), 'department', 120)
+          && incoming().status in ['Active', 'Inactive']
+          && isOptionalString(incoming(), 'notes', 1000)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidId(memberId)
+          && isWorkshopAdmin(userId)
+          && incoming().keys().hasAll(['id', 'ownerId', 'fullName', 'role', 'status', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['id', 'ownerId', 'fullName', 'email', 'phoneNumber', 'role', 'department', 'status', 'notes', 'createdAt', 'updatedAt'])
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().fullName is string && incoming().fullName.size() >= 1 && incoming().fullName.size() <= 120
+          && isOptionalString(incoming(), 'email', 254)
+          && isOptionalString(incoming(), 'phoneNumber', 40)
+          && incoming().role in ['admin', 'manager', 'operator', 'viewer']
+          && isOptionalString(incoming(), 'department', 120)
+          && incoming().status in ['Active', 'Inactive']
+          && isOptionalString(incoming(), 'notes', 1000)
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'phoneNumber', 'role', 'department', 'status', 'notes', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(memberId) && isWorkshopAdmin(userId);
+      }
+
+      // Workshop Purchase Orders
+      match /purchaseOrders/{purchaseOrderId} {
+        allow get: if isValidId(userId) && isValidId(purchaseOrderId) && isVerifiedOwner(userId);
+        allow list: if isValidId(userId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(purchaseOrderId)
+          && isVerifiedOwner(userId)
+          && isValidPurchaseOrder(incoming(), userId, purchaseOrderId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidId(purchaseOrderId)
+          && isVerifiedOwner(userId)
+          && isValidPurchaseOrder(incoming(), userId, purchaseOrderId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'orderDate', 'expectedDeliveryDate', 'supplierName', 'supplierContact',
+            'status', 'items', 'totalOrderedQty', 'totalReceivedQty', 'totalPendingQty',
+            'totalAmount', 'notes', 'preparedBy', 'approvedBy', 'clientUpdatedAt', 'updatedAt'
+          ]);
+
+        allow delete: if isValidId(userId) && isValidId(purchaseOrderId) && isVerifiedOwner(userId);
+      }
+    }
+  }
+}

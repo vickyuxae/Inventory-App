@@ -1,0 +1,376 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Authenticated workshop owner profile and account metadata.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "workshopName": { "type": "string", "maxLength": 160 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["owner"] },
+        "lastLoginAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Material Category",
+      "description": "Workshop material category with editable subcategories.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "subcategories": { "type": "array" },
+        "isDefault": { "type": "boolean" },
+        "clientCreatedAt": { "type": "string", "maxLength": 64 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "isDefault", "createdAt", "updatedAt"]
+    },
+    "UnitOfMeasurement": {
+      "title": "Unit of Measurement",
+      "description": "Measurement unit used for materials and stock movements.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "code": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "dimensionType": {
+          "type": "string",
+          "enum": ["Count", "Area", "Volume", "Length", "Weight", "Liquid", "Packaging", "Custom"]
+        },
+        "description": { "type": "string", "maxLength": 500 },
+        "isDefault": { "type": "boolean" },
+        "clientCreatedAt": { "type": "string", "maxLength": 64 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "code", "name", "dimensionType", "isDefault", "createdAt", "updatedAt"]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Workshop material vendor or supplier directory record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "contactName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 254 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "createdAt", "updatedAt"]
+    },
+    "Material": {
+      "title": "Material",
+      "description": "Furniture workshop material catalog record with stock thresholds and specifications.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "materialCode": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "materialName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "subcategory": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "brand": { "type": "string", "maxLength": 120 },
+        "materialGrade": { "type": "string", "maxLength": 120 },
+        "thickness": { "type": "string", "maxLength": 64 },
+        "length": { "type": "string", "maxLength": 64 },
+        "width": { "type": "string", "maxLength": 64 },
+        "color": { "type": "string", "maxLength": 120 },
+        "unitId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "currentStock": { "type": "number" },
+        "purchasePrice": { "type": "number" },
+        "minimumStock": { "type": "number" },
+        "maximumStock": { "type": "number" },
+        "storageLocation": { "type": "string", "maxLength": 200 },
+        "supplier": { "type": "string", "maxLength": 200 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["Active", "Archived"] },
+        "clientCreatedAt": { "type": "string", "maxLength": 64 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "materialCode",
+        "materialName",
+        "categoryId",
+        "unitId",
+        "currentStock",
+        "purchasePrice",
+        "minimumStock",
+        "maximumStock",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StockTransaction": {
+      "title": "Stock Transaction",
+      "description": "Immutable stock movement ledger entry covering incoming, usage, returns, wastage, and adjustments.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "materialId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "type": {
+          "type": "string",
+          "enum": ["incoming", "usage", "return_to_stock", "return_to_supplier", "wastage", "adjustment"]
+        },
+        "quantity": { "type": "number" },
+        "stockDelta": { "type": "number" },
+        "previousStock": { "type": "number" },
+        "newStock": { "type": "number" },
+        "unitCost": { "type": "number" },
+        "totalValue": { "type": "number" },
+        "reference": { "type": "string", "maxLength": 200 },
+        "documentNumber": { "type": "string", "maxLength": 64 },
+        "reasonOrDepartment": { "type": "string", "maxLength": 200 },
+        "counterparty": { "type": "string", "maxLength": 200 },
+        "performedBy": { "type": "string", "maxLength": 120 },
+        "transactionDate": { "type": "string", "maxLength": 32 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "projectName": { "type": "string", "maxLength": 160 },
+        "purchaseOrderId": { "type": "string", "maxLength": 128 },
+        "issuedQuantity": { "type": "number" },
+        "returnedQuantity": { "type": "number" },
+        "wastageQuantity": { "type": "number" },
+        "approvedBy": { "type": "string", "maxLength": 120 },
+        "clientCreatedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "materialId",
+        "type",
+        "quantity",
+        "stockDelta",
+        "previousStock",
+        "newStock",
+        "unitCost",
+        "totalValue",
+        "transactionDate",
+        "createdAt"
+      ]
+    },
+    "ActivityLog": {
+      "title": "Activity Audit Log",
+      "description": "Workshop audit trail for catalog and stock events.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "entityType": { "type": "string", "enum": ["material", "category", "unit", "transaction", "purchase_order"] },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "entityLabel": { "type": "string", "maxLength": 300 },
+        "action": {
+          "type": "string",
+          "enum": ["created", "updated", "archived", "restored", "deleted", "received", "issued", "returned", "wasted", "adjusted"]
+        },
+        "summary": { "type": "string", "maxLength": 500 },
+        "clientTimestamp": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "entityType", "entityId", "entityLabel", "action", "summary", "createdAt"]
+    },
+    "CloudBackup": {
+      "title": "Cloud Backup Snapshot",
+      "description": "Manual or pre-restore cloud backup snapshot of workshop inventory.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "label": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "summaryCounts": { "type": "object" },
+        "snapshot": { "type": "object" },
+        "clientCreatedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "label", "summaryCounts", "snapshot", "createdAt"]
+    },
+    "AppSettings": {
+      "title": "Application Settings",
+      "description": "Per-user workshop preferences and synchronization metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "theme": { "type": "string", "enum": ["light", "dark"] },
+        "autoSyncEnabled": { "type": "boolean" },
+        "lastSyncAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "theme", "autoSyncEnabled", "updatedAt"]
+    },
+    "WorkshopSettings": {
+      "title": "Workshop Profile and General Settings",
+      "description": "Synchronized workshop identity, PDF branding customization, currency/date general settings, inventory rules, and numbering prefixes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "profile": { "type": "object" },
+        "pdfBranding": { "type": "object" },
+        "general": { "type": "object" },
+        "inventoryPrefs": { "type": "object" },
+        "numbering": { "type": "object" },
+        "clientUpdatedAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "profile", "pdfBranding", "general", "inventoryPrefs", "numbering", "updatedAt"]
+    },
+    "WorkshopBranding": {
+      "title": "Workshop Logo Asset",
+      "description": "Compact resized workshop logo stored in an isolated cloud document for multi-device PDF & app branding.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "logoDataUrl": { "type": "string", "maxLength": 250000 },
+        "logoMimeType": { "type": "string", "maxLength": 64 },
+        "logoWidth": { "type": "number" },
+        "logoHeight": { "type": "number" },
+        "clientUpdatedAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "logoDataUrl", "updatedAt"]
+    },
+    "DocumentCounter": {
+      "title": "Document Sequence Counter",
+      "description": "Atomic backend sequence counter guaranteeing unique document numbers per document series.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "prefix": { "type": "string", "maxLength": 24 },
+        "lastSequence": { "type": "number" },
+        "year": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "prefix", "lastSequence", "year", "updatedAt"]
+    },
+    "TeamMember": {
+      "title": "Workshop Team Member",
+      "description": "Workshop personnel and role permissions managed by workshop administrators.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 254 },
+        "phoneNumber": { "type": "string", "maxLength": 40 },
+        "role": { "type": "string", "enum": ["admin", "manager", "operator", "viewer"] },
+        "department": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Active", "Inactive"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "fullName", "role", "status", "createdAt", "updatedAt"]
+    },
+    "PurchaseOrder": {
+      "title": "Purchase Order",
+      "description": "Workshop material purchase order with ordered, received, and pending quantities.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "poNumber": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "orderDate": { "type": "string", "maxLength": 32 },
+        "expectedDeliveryDate": { "type": "string", "maxLength": 32 },
+        "supplierName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "supplierContact": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Draft", "Ordered", "Partially Received", "Received", "Cancelled"] },
+        "items": { "type": "array" },
+        "totalOrderedQty": { "type": "number" },
+        "totalReceivedQty": { "type": "number" },
+        "totalPendingQty": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "preparedBy": { "type": "string", "maxLength": 120 },
+        "approvedBy": { "type": "string", "maxLength": 120 },
+        "clientCreatedAt": { "type": "string", "maxLength": 64 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "poNumber", "orderDate", "supplierName", "status", "items", "totalAmount", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile document isolated to the authenticated owner."
+    },
+    "/users/{userId}/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Editable material categories belonging to the user's workshop."
+    },
+    "/users/{userId}/units/{unitId}": {
+      "schema": { "$ref": "#/entities/UnitOfMeasurement" },
+      "description": "Standard and custom units belonging to the user's workshop."
+    },
+    "/users/{userId}/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/Supplier" },
+      "description": "Workshop suppliers synced from material records."
+    },
+    "/users/{userId}/materials/{materialId}": {
+      "schema": { "$ref": "#/entities/Material" },
+      "description": "Workshop material catalog items belonging to the user."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/StockTransaction" },
+      "description": "Stock movement ledger records (incoming, usage, returns, wastage, adjustments)."
+    },
+    "/users/{userId}/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Audit activity entries belonging to the user."
+    },
+    "/users/{userId}/backups/{backupId}": {
+      "schema": { "$ref": "#/entities/CloudBackup" },
+      "description": "Cloud backup snapshots created manually or before restore."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSettings" },
+      "description": "User application and synchronization settings."
+    },
+    "/users/{userId}/workshopSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/WorkshopSettings" },
+      "description": "Workshop profile, PDF customization, currency/date, inventory preferences, and numbering rules."
+    },
+    "/users/{userId}/workshopBranding/{brandingId}": {
+      "schema": { "$ref": "#/entities/WorkshopBranding" },
+      "description": "Resized workshop company logo stored in cloud database."
+    },
+    "/users/{userId}/counters/{counterId}": {
+      "schema": { "$ref": "#/entities/DocumentCounter" },
+      "description": "Atomic sequence counters for document numbering."
+    },
+    "/users/{userId}/teamMembers/{memberId}": {
+      "schema": { "$ref": "#/entities/TeamMember" },
+      "description": "Workshop team members and role assignments."
+    },
+    "/users/{userId}/purchaseOrders/{purchaseOrderId}": {
+      "schema": { "$ref": "#/entities/PurchaseOrder" },
+      "description": "Workshop purchase orders and fulfillment status."
+    }
+  }
+}

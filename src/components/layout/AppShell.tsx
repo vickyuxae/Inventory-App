@@ -1,0 +1,712 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  ArrowDownLeft,
+  ChevronDown,
+  ClipboardCheck,
+  Cloud,
+  CloudOff,
+  FileText,
+  FolderTree,
+  Hammer,
+  LayoutDashboard,
+  LogOut,
+  LucideIcon,
+  Menu,
+  Moon,
+  MoreHorizontal,
+  Package,
+  RotateCcw,
+  Ruler,
+  Settings,
+  ShoppingCart,
+  Smartphone,
+  Sun,
+  Trash2,
+  UserCircle2,
+  X,
+} from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import { useInventory } from '../../context/InventoryContext';
+import { useSettings } from '../../context/SettingsContext';
+import { ActiveRoute } from '../../types/inventory';
+import { ConfirmDialog } from '../common/ConfirmDialog';
+import { InstallGuideModal } from '../pwa/InstallGuideModal';
+import { OfflineIndicator } from '../pwa/OfflineIndicator';
+import { PWAInstallButton } from '../pwa/PWAInstallButton';
+import { PWAUpdateBanner } from '../pwa/PWAUpdateBanner';
+
+interface AppShellProps {
+  route: ActiveRoute;
+  breadcrumb: string[];
+  onNavigate: (route: ActiveRoute) => void;
+  onOpenDocumentCenter?: () => void;
+  children: React.ReactNode;
+}
+
+export const AppShell: React.FC<AppShellProps> = ({
+  route,
+  breadcrumb,
+  onNavigate,
+  onOpenDocumentCenter,
+  children,
+}) => {
+  const { user, profile, logout } = useAuth();
+  const {
+    theme,
+    toggleTheme,
+    materials,
+    transactions,
+    purchaseOrders,
+    syncStatus,
+    pendingQueue,
+    conflicts,
+  } = useInventory();
+  const { workshopSettings, workshopBranding } = useSettings();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const profileMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+    const onOutside = (e: MouseEvent | TouchEvent) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target as Node)) {
+        setProfileMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setProfileMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('touchstart', onOutside);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('touchstart', onOutside);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [profileMenuOpen]);
+
+  const activeCount = materials.filter((m) => m.status === 'Active').length;
+
+  const txCounts = {
+    incoming: transactions.filter((t) => t.type === 'incoming').length,
+    usage: transactions.filter((t) => t.type === 'usage').length,
+    returns: transactions.filter((t) => t.type === 'return_to_stock' || t.type === 'return_to_supplier').length,
+    wastage: transactions.filter((t) => t.type === 'wastage').length,
+    adjustments: transactions.filter((t) => t.type === 'adjustment').length,
+    purchases: purchaseOrders.length,
+  };
+
+  type NavItem = {
+    id:
+      | 'dashboard'
+      | 'materials'
+      | 'categories'
+      | 'units'
+      | 'purchases'
+      | 'incoming'
+      | 'usage'
+      | 'returns'
+      | 'wastage'
+      | 'adjustments'
+      | 'account'
+      | 'settings';
+    label: string;
+    icon: LucideIcon;
+    isActive: boolean;
+    count?: number;
+  };
+
+  const catalogNavItems: NavItem[] = [
+    {
+      id: 'dashboard',
+      label: 'Dashboard',
+      icon: LayoutDashboard,
+      isActive: route.view === 'dashboard',
+    },
+    {
+      id: 'materials',
+      label: 'Materials',
+      icon: Package,
+      isActive: route.view === 'materials' || route.view === 'material-detail',
+      count: activeCount,
+    },
+    {
+      id: 'categories',
+      label: 'Categories',
+      icon: FolderTree,
+      isActive: route.view === 'categories',
+    },
+    {
+      id: 'units',
+      label: 'Units',
+      icon: Ruler,
+      isActive: route.view === 'units',
+    },
+  ];
+
+  const operationNavItems: NavItem[] = [
+    {
+      id: 'purchases',
+      label: 'Purchase Orders',
+      icon: ShoppingCart,
+      isActive: route.view === 'purchases',
+      count: txCounts.purchases,
+    },
+    {
+      id: 'incoming',
+      label: 'Incoming Stock',
+      icon: ArrowDownLeft,
+      isActive: route.view === 'incoming',
+      count: txCounts.incoming,
+    },
+    {
+      id: 'usage',
+      label: 'Daily Usage',
+      icon: Hammer,
+      isActive: route.view === 'usage',
+      count: txCounts.usage,
+    },
+    {
+      id: 'returns',
+      label: 'Material Returns',
+      icon: RotateCcw,
+      isActive: route.view === 'returns',
+      count: txCounts.returns,
+    },
+    {
+      id: 'wastage',
+      label: 'Wastage',
+      icon: Trash2,
+      isActive: route.view === 'wastage',
+      count: txCounts.wastage,
+    },
+    {
+      id: 'adjustments',
+      label: 'Stock Adjustments',
+      icon: ClipboardCheck,
+      isActive: route.view === 'adjustments',
+      count: txCounts.adjustments,
+    },
+  ];
+
+  const accountNavItems: NavItem[] = [
+    {
+      id: 'settings',
+      label: 'Workshop Settings',
+      icon: Settings,
+      isActive: route.view === 'settings',
+    },
+    {
+      id: 'account',
+      label: 'Account & Cloud Sync',
+      icon: user ? Cloud : UserCircle2,
+      isActive: route.view === 'account',
+      count: conflicts.length > 0 ? conflicts.length : pendingQueue.length > 0 ? pendingQueue.length : undefined,
+    },
+  ];
+
+  const syncDotClass =
+    syncStatus === 'synced'
+      ? 'bg-emerald-500'
+      : syncStatus === 'conflict' || syncStatus === 'error'
+      ? 'bg-red-500'
+      : syncStatus === 'syncing' || syncStatus === 'pending' || syncStatus === 'unverified'
+      ? 'bg-amber-500'
+      : 'bg-stone-400';
+
+  const syncShortLabel =
+    syncStatus === 'synced'
+      ? 'Synced'
+      : syncStatus === 'syncing'
+      ? 'Syncing'
+      : syncStatus === 'pending'
+      ? `Queued (${pendingQueue.length})`
+      : syncStatus === 'conflict'
+      ? `Conflicts (${conflicts.length})`
+      : syncStatus === 'offline'
+      ? 'Offline'
+      : syncStatus === 'unverified'
+      ? 'Verify Email'
+      : syncStatus === 'error'
+      ? 'Sync Error'
+      : 'Sign In';
+
+  const handleSelectNav = (id: NavItem['id']) => {
+    if (id === 'settings') {
+      onNavigate({ view: 'settings', section: 'workshop-profile' });
+    } else {
+      onNavigate({ view: id });
+    }
+    setMobileMenuOpen(false);
+    setProfileMenuOpen(false);
+  };
+
+  const handleRequestLogout = () => {
+    setProfileMenuOpen(false);
+    if (pendingQueue.length > 0) {
+      setLogoutConfirmOpen(true);
+      return;
+    }
+    void logout();
+  };
+
+  const userInitials = (profile?.displayName || user?.displayName || user?.email || 'WS')
+    .slice(0, 2)
+    .toUpperCase();
+
+  const renderNavButton = (item: NavItem) => {
+    const Icon = item.icon;
+    return (
+      <button
+        key={item.id}
+        type="button"
+        onClick={() => handleSelectNav(item.id)}
+        aria-current={item.isActive ? 'page' : undefined}
+        className={`flex min-h-[42px] w-full items-center justify-between gap-3 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+          item.isActive
+            ? 'bg-[#9A5B25] text-white'
+            : 'text-stone-300 hover:bg-stone-800/80 hover:text-white'
+        }`}
+      >
+        <span className="flex items-center gap-3">
+          <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{item.label}</span>
+        </span>
+        {typeof item.count === 'number' && (
+          <span
+            className={`font-mono text-xs tabular-nums ${
+              item.isActive ? 'text-amber-100' : 'text-stone-500'
+            }`}
+          >
+            {item.count}
+          </span>
+        )}
+      </button>
+    );
+  };
+
+  const sidebarContent = (
+    <div className="flex h-full flex-col bg-[#1C1B19] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-stone-100">
+      {/* Brand Header */}
+      <div className="flex items-center justify-between border-b border-stone-800 px-5 py-4">
+        <button
+          type="button"
+          onClick={() => handleSelectNav('dashboard')}
+          className="flex min-w-0 items-center gap-3 text-left cursor-pointer"
+        >
+          {workshopBranding.logoDataUrl ? (
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white p-1">
+              <img
+                src={workshopBranding.logoDataUrl}
+                alt={workshopSettings.profile.workshopName || 'Workshop logo'}
+                className="max-h-full max-w-full object-contain"
+              />
+            </div>
+          ) : (
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#9A5B25] text-white">
+              <Hammer className="h-5 w-5" aria-hidden="true" />
+            </div>
+          )}
+          <div className="min-w-0">
+            <div className="truncate font-display text-sm font-bold tracking-tight text-white">
+              {workshopSettings.profile.workshopName || 'TimberStock'}
+            </div>
+            <div className="truncate text-[11px] text-stone-400">
+              {workshopSettings.profile.businessDisplayName ||
+                profile?.workshopName ||
+                'Workshop Inventory'}
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(false)}
+          className="min-h-[40px] min-w-[40px] rounded-md p-2 text-stone-400 hover:bg-stone-800 hover:text-white lg:hidden cursor-pointer"
+          aria-label="Close navigation menu"
+        >
+          <X className="h-5 w-5" />
+        </button>
+      </div>
+
+      {/* Primary Navigation */}
+      <nav aria-label="Primary navigation" className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+        <div className="space-y-1">
+          <div className="px-3.5 pb-1 text-[11px] font-medium text-stone-500">
+            Overview &amp; Catalog
+          </div>
+          {catalogNavItems.map(renderNavButton)}
+        </div>
+
+        <div className="space-y-1 border-t border-stone-800/80 pt-4">
+          <div className="px-3.5 pb-1 text-[11px] font-medium text-stone-500">
+            Stock Operations
+          </div>
+          {operationNavItems.map(renderNavButton)}
+        </div>
+
+        <div className="space-y-1 border-t border-stone-800/80 pt-4">
+          <div className="px-3.5 pb-1 text-[11px] font-medium text-stone-500">
+            Settings &amp; Cloud
+          </div>
+          {accountNavItems.map(renderNavButton)}
+          <button
+            type="button"
+            onClick={() => {
+              onNavigate({ view: 'settings', section: 'app-pwa' });
+              setMobileMenuOpen(false);
+            }}
+            className={`flex min-h-[42px] w-full items-center gap-3 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+              route.view === 'settings' && route.section === 'app-pwa'
+                ? 'bg-[#9A5B25] text-white'
+                : 'text-stone-300 hover:bg-stone-800/80 hover:text-white'
+            }`}
+          >
+            <Smartphone className="h-4 w-4 shrink-0 text-[#D48B4B]" aria-hidden="true" />
+            <span>Install &amp; PWA App</span>
+          </button>
+          {onOpenDocumentCenter && (
+            <button
+              type="button"
+              onClick={() => {
+                onOpenDocumentCenter();
+                setMobileMenuOpen(false);
+              }}
+              className="flex min-h-[42px] w-full items-center gap-3 rounded-lg px-3.5 py-2 text-sm font-medium text-stone-300 hover:bg-stone-800/80 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <FileText className="h-4 w-4 shrink-0 text-[#D48B4B]" aria-hidden="true" />
+              <span>Reports &amp; Documents</span>
+            </button>
+          )}
+        </div>
+      </nav>
+
+      {/* Sidebar Footer: Account Status + Theme Switcher */}
+      <div className="space-y-1 border-t border-stone-800 p-3">
+        <button
+          type="button"
+          onClick={() => handleSelectNav('account')}
+          className="flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg px-3.5 py-2 text-xs text-stone-300 hover:bg-stone-800/80 hover:text-white transition-colors cursor-pointer"
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            {user ? (
+              <Cloud className="h-3.5 w-3.5 shrink-0 text-amber-400" aria-hidden="true" />
+            ) : (
+              <CloudOff className="h-3.5 w-3.5 shrink-0 text-stone-400" aria-hidden="true" />
+            )}
+            <span className="truncate font-medium">
+              {user ? profile?.displayName || user.email : 'Local Mode Only'}
+            </span>
+          </span>
+          <span className={`h-2 w-2 shrink-0 rounded-full ${syncDotClass}`} />
+        </button>
+
+        <button
+          type="button"
+          onClick={toggleTheme}
+          className="flex min-h-[40px] w-full items-center justify-between rounded-lg px-3.5 py-2 text-xs font-medium text-stone-300 hover:bg-stone-800/80 hover:text-white transition-colors cursor-pointer"
+        >
+          <span className="flex items-center gap-2.5">
+            {theme === 'dark' ? (
+              <Sun className="h-4 w-4 text-amber-400" aria-hidden="true" />
+            ) : (
+              <Moon className="h-4 w-4 text-stone-400" aria-hidden="true" />
+            )}
+            <span>{theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</span>
+          </span>
+        </button>
+      </div>
+    </div>
+  );
+
+  const mobileBottomItems = [
+    {
+      id: 'dashboard' as const,
+      label: 'Home',
+      icon: LayoutDashboard,
+      active: route.view === 'dashboard',
+    },
+    {
+      id: 'materials' as const,
+      label: 'Materials',
+      icon: Package,
+      active: route.view === 'materials' || route.view === 'material-detail',
+    },
+    {
+      id: 'usage' as const,
+      label: 'Usage',
+      icon: Hammer,
+      active: route.view === 'usage',
+    },
+    {
+      id: 'incoming' as const,
+      label: 'Incoming',
+      icon: ArrowDownLeft,
+      active: route.view === 'incoming',
+    },
+  ];
+
+  return (
+    <div className="min-h-screen bg-[#F6F5F3] text-stone-900 dark:bg-[#121110] dark:text-stone-100">
+      {/* Desktop Fixed Charcoal Sidebar */}
+      <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-stone-800 lg:block">
+        {sidebarContent}
+      </aside>
+
+      {/* Mobile Slide-Over Sidebar */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true" aria-label="Mobile navigation">
+          <div
+            className="fixed inset-0 bg-black/60"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-hidden="true"
+          />
+          <aside className="relative z-10 w-72 max-w-[84vw] border-r border-stone-800">
+            {sidebarContent}
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <div className="flex min-h-screen flex-col lg:pl-64">
+        {/* Top Bar */}
+        <header className="no-print sticky top-0 z-20 flex min-h-16 items-center justify-between gap-3 border-b border-stone-200 bg-white/95 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-sm sm:px-6 dark:border-stone-800 dark:bg-[#181715]/95">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg p-2 text-stone-600 hover:bg-stone-100 hover:text-stone-900 lg:hidden dark:text-stone-300 dark:hover:bg-stone-800 cursor-pointer"
+              aria-label="Open navigation menu"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+
+            <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 sm:gap-2 text-xs sm:text-sm">
+              {breadcrumb.map((crumb, idx) => (
+                <React.Fragment key={`${crumb}-${idx}`}>
+                  {idx > 0 && (
+                    <span className="text-stone-400 dark:text-stone-600" aria-hidden="true">
+                      /
+                    </span>
+                  )}
+                  <span
+                    className={`truncate ${
+                      idx === breadcrumb.length - 1
+                        ? 'font-semibold text-stone-900 dark:text-stone-100'
+                        : 'hidden sm:inline text-stone-500 dark:text-stone-400'
+                    }`}
+                  >
+                    {crumb}
+                  </span>
+                </React.Fragment>
+              ))}
+            </nav>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleSelectNav('account')}
+              className="inline-flex h-9 items-center gap-2 rounded-lg border border-stone-200 bg-white px-2.5 sm:px-3 text-xs font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
+              title="Account & Cloud Sync"
+            >
+              <span className={`h-2 w-2 rounded-full ${syncDotClass}`} />
+              <span className="hidden sm:inline">{syncShortLabel}</span>
+            </button>
+
+            <div className="hidden sm:block">
+              <PWAInstallButton variant="header" />
+            </div>
+
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="hidden sm:inline-flex h-9 w-9 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-600 hover:bg-stone-50 hover:text-stone-900 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-300 dark:hover:bg-stone-800 cursor-pointer"
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+            >
+              {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+
+            {/* User Profile Menu */}
+            <div ref={profileMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setProfileMenuOpen((prev) => !prev)}
+                aria-expanded={profileMenuOpen}
+                aria-haspopup="menu"
+                aria-label="User profile and app menu"
+                className="inline-flex h-9 items-center gap-2 rounded-lg border border-stone-200 bg-white px-2 text-xs font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
+              >
+                {profile?.photoURL || user?.photoURL ? (
+                  <img
+                    src={profile?.photoURL || user?.photoURL || ''}
+                    alt={profile?.displayName || user?.email || 'User'}
+                    className="h-6 w-6 rounded-md object-cover"
+                  />
+                ) : (
+                  <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#9A5B25] font-mono text-[11px] font-bold text-white">
+                    {userInitials}
+                  </span>
+                )}
+                <ChevronDown className="h-3.5 w-3.5 text-stone-400" aria-hidden="true" />
+              </button>
+
+              {profileMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 z-50 mt-2 w-64 overflow-hidden rounded-xl border border-stone-200 bg-white shadow-xl dark:border-stone-700 dark:bg-[#1C1B19]"
+                >
+                  <div className="border-b border-stone-100 px-3.5 py-3 dark:border-stone-800">
+                    <div className="truncate text-xs font-semibold text-stone-900 dark:text-stone-100">
+                      {user ? profile?.displayName || user.displayName || 'Workshop Account' : 'Guest / Local Mode'}
+                    </div>
+                    <div className="truncate text-[11px] text-stone-500 dark:text-stone-400">
+                      {user?.email || 'Sign in to sync across devices'}
+                    </div>
+                  </div>
+
+                  <div className="space-y-0.5 p-1.5">
+                    <PWAInstallButton
+                      variant="menu"
+                      showInstalledStatus
+                      onActionComplete={() => setProfileMenuOpen(false)}
+                    />
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        onNavigate({ view: 'settings', section: 'app-pwa' });
+                        setProfileMenuOpen(false);
+                      }}
+                      className="flex w-full min-h-[38px] items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-stone-700 hover:bg-stone-100 dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
+                    >
+                      <Smartphone className="h-3.5 w-3.5 text-[#9A5B25]" />
+                      <span>Settings &gt; Install Application</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleSelectNav('settings')}
+                      className="flex w-full min-h-[38px] items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-stone-700 hover:bg-stone-100 dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
+                    >
+                      <Settings className="h-3.5 w-3.5 text-stone-500" />
+                      <span>Workshop Settings</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleSelectNav('account')}
+                      className="flex w-full min-h-[38px] items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-stone-700 hover:bg-stone-100 dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Cloud className="h-3.5 w-3.5 text-stone-500" />
+                        <span>Account &amp; Cloud Sync</span>
+                      </span>
+                      <span className={`h-2 w-2 rounded-full ${syncDotClass}`} />
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        toggleTheme();
+                        setProfileMenuOpen(false);
+                      }}
+                      className="flex w-full min-h-[38px] items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-stone-700 hover:bg-stone-100 dark:text-stone-200 dark:hover:bg-stone-800 sm:hidden cursor-pointer"
+                    >
+                      {theme === 'dark' ? (
+                        <Sun className="h-3.5 w-3.5 text-amber-500" />
+                      ) : (
+                        <Moon className="h-3.5 w-3.5 text-stone-500" />
+                      )}
+                      <span>{theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</span>
+                    </button>
+                  </div>
+
+                  {user && (
+                    <div className="border-t border-stone-100 p-1.5 dark:border-stone-800">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleRequestLogout}
+                        className="flex w-full min-h-[38px] items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30 cursor-pointer"
+                      >
+                        <LogOut className="h-3.5 w-3.5" />
+                        <span>Sign Out &amp; Clear Device Cache</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
+        <PWAUpdateBanner />
+
+        {/* Main Viewport */}
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-5 pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:py-6">
+          {children}
+        </main>
+      </div>
+
+      {/* Dedicated Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Mobile quick navigation"
+        className="no-print fixed bottom-0 inset-x-0 z-30 border-t border-stone-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden dark:border-stone-800 dark:bg-[#181715]/95"
+      >
+        <div className="grid grid-cols-5">
+          {mobileBottomItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleSelectNav(item.id)}
+                aria-current={item.active ? 'page' : undefined}
+                className={`flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 py-1.5 text-[11px] font-medium cursor-pointer ${
+                  item.active
+                    ? 'text-[#9A5B25] dark:text-[#D48B4B]'
+                    : 'text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-200'
+                }`}
+              >
+                <Icon className="h-5 w-5" aria-hidden="true" />
+                <span className="truncate">{item.label}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(true)}
+            className="flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 py-1.5 text-[11px] font-medium text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-200 cursor-pointer"
+          >
+            <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+            <span>More</span>
+          </button>
+        </div>
+      </nav>
+
+      <OfflineIndicator onOpenSyncView={() => onNavigate({ view: 'account' })} />
+      <InstallGuideModal />
+
+      <ConfirmDialog
+        isOpen={logoutConfirmOpen}
+        tone="warning"
+        title="Unsynced Offline Changes Pending"
+        message={`You have ${pendingQueue.length} offline transaction(s) waiting for cloud synchronization. Cached workshop records will be cleared on sign out while your queued items remain safely associated with your account until you sign back in. Continue signing out?`}
+        confirmLabel="Sign Out Anyway"
+        onConfirm={() => {
+          setLogoutConfirmOpen(false);
+          void logout();
+        }}
+        onCancel={() => setLogoutConfirmOpen(false)}
+      />
+    </div>
+  );
+};

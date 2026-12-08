@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#24221F"/>
+      <stop offset="100%" stop-color="#171614"/>
+    </linearGradient>
+    <linearGradient id="woodGrad" x1="120" y1="120" x2="392" y2="392" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C87E3D"/>
+      <stop offset="100%" stop-color="#8F511E"/>
+    </linearGradient>
+  </defs>
+  <!-- Dark Charcoal Base -->
+  <rect width="512" height="512" rx="112" fill="url(#bgGrad)"/>
+  <rect x="28" y="28" width="456" height="456" rx="88" stroke="#3A3631" stroke-width="4"/>
+
+  <!-- Precision Joinery / Wooden Plank Top Beam -->
+  <rect x="96" y="108" width="320" height="54" rx="10" fill="url(#woodGrad)"/>
+  <path d="M128 127H248M280 127H384M144 143H328" stroke="#F4DFC8" stroke-opacity="0.32" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- Central Inventory Warehouse Crate / Shelving Unit -->
+  <rect x="116" y="186" width="280" height="214" rx="16" fill="#2A2723" stroke="#9A5B25" stroke-width="8"/>
+
+  <!-- Stacked Timber Boards / Crate Compartments -->
+  <rect x="142" y="214" width="106" height="66" rx="8" fill="#E7D8C5"/>
+  <rect x="264" y="214" width="106" height="66" rx="8" fill="#C87E3D"/>
+  <rect x="142" y="298" width="228" height="32" rx="6" fill="#B46D30"/>
+  <rect x="142" y="344" width="154" height="30" rx="6" fill="#E7D8C5"/>
+  <!-- Barcode / Stock Verification Mark -->
+  <rect x="312" y="344" width="16" height="30" rx="3" fill="#D48B4B"/>
+  <rect x="336" y="344" width="10" height="30" rx="3" fill="#E7D8C5"/>
+  <rect x="354" y="344" width="16" height="30" rx="3" fill="#D48B4B"/>
+</svg>

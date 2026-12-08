@@ -1,0 +1,387 @@
+import {
+  DEFAULT_ACTIVITIES,
+  DEFAULT_CATEGORIES,
+  DEFAULT_MATERIALS,
+  DEFAULT_TRANSACTIONS,
+  DEFAULT_UNITS,
+} from '../data/seedData';
+import {
+  DEFAULT_DOC_COUNTERS,
+  DEFAULT_TEAM_MEMBERS,
+  DEFAULT_WORKSHOP_BRANDING,
+  DEFAULT_WORKSHOP_SETTINGS,
+} from '../data/defaultSettings';
+import {
+  ActivityLog,
+  Category,
+  DocumentCounterState,
+  DocumentSeriesKey,
+  InventorySnapshotData,
+  Material,
+  PendingSyncOperation,
+  PurchaseOrder,
+  StockHealth,
+  StockTransaction,
+  TeamMember,
+  ThemeMode,
+  UnitOfMeasurement,
+  WorkshopBrandingAsset,
+  WorkshopSettings,
+} from '../types/inventory';
+import {
+  formatCurrencyWithSettings,
+  formatDateTimeWithSettings,
+  formatDateWithSettings,
+  mergeWorkshopSettingsWithDefaults,
+} from './formatting';
+
+const KEYS = {
+  MATERIALS: 'fwim_v1_materials',
+  CATEGORIES: 'fwim_v1_categories',
+  UNITS: 'fwim_v1_units',
+  ACTIVITIES: 'fwim_v1_activities',
+  TRANSACTIONS: 'fwim_v1_transactions',
+  THEME: 'fwim_v1_theme',
+  PENDING_QUEUE: 'fwim_v1_pending_queue',
+  LAST_SYNC: 'fwim_v1_last_sync',
+  PRE_MIGRATION_BACKUP: 'fwim_v1_pre_migration_backup',
+  MIGRATED_UIDS: 'fwim_v1_migrated_uids',
+  DISMISSED_MIGRATION_UIDS: 'fwim_v1_dismissed_migration_uids',
+  WORKSHOP_SETTINGS: 'fwim_v1_workshop_settings',
+  WORKSHOP_BRANDING: 'fwim_v1_workshop_branding',
+  DOC_COUNTERS: 'fwim_v1_doc_counters',
+  TEAM_MEMBERS: 'fwim_v1_team_members',
+  LAST_BACKUP_AT: 'fwim_v1_last_backup_at',
+  PURCHASE_ORDERS: 'fwim_v1_purchase_orders',
+} as const;
+
+function readJSON<T>(key: string, fallback: T): T {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) {
+      window.localStorage.setItem(key, JSON.stringify(fallback));
+      return fallback;
+    }
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function readJSONOptional<T>(key: string): T | null {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+function writeJSON<T>(key: string, value: T): void {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
+}
+
+export interface PreMigrationBackupRecord {
+  createdAt: string;
+  uid: string;
+  verifiedCloudCounts?: {
+    materials: number;
+    categories: number;
+    units: number;
+    transactions: number;
+    activities: number;
+  };
+  snapshot: InventorySnapshotData;
+}
+
+export const inventoryStorage = {
+  getMaterials(): Material[] {
+    return readJSON<Material[]>(KEYS.MATERIALS, DEFAULT_MATERIALS);
+  },
+  saveMaterials(materials: Material[]): void {
+    writeJSON(KEYS.MATERIALS, materials);
+  },
+
+  getCategories(): Category[] {
+    return readJSON<Category[]>(KEYS.CATEGORIES, DEFAULT_CATEGORIES);
+  },
+  saveCategories(categories: Category[]): void {
+    writeJSON(KEYS.CATEGORIES, categories);
+  },
+
+  getUnits(): UnitOfMeasurement[] {
+    return readJSON<UnitOfMeasurement[]>(KEYS.UNITS, DEFAULT_UNITS);
+  },
+  saveUnits(units: UnitOfMeasurement[]): void {
+    writeJSON(KEYS.UNITS, units);
+  },
+
+  getActivities(): ActivityLog[] {
+    return readJSON<ActivityLog[]>(KEYS.ACTIVITIES, DEFAULT_ACTIVITIES);
+  },
+  saveActivities(activities: ActivityLog[]): void {
+    writeJSON(KEYS.ACTIVITIES, activities);
+  },
+
+  getTransactions(): StockTransaction[] {
+    return readJSON<StockTransaction[]>(KEYS.TRANSACTIONS, DEFAULT_TRANSACTIONS);
+  },
+  saveTransactions(transactions: StockTransaction[]): void {
+    writeJSON(KEYS.TRANSACTIONS, transactions);
+  },
+
+  getPurchaseOrders(): PurchaseOrder[] {
+    return readJSON<PurchaseOrder[]>(KEYS.PURCHASE_ORDERS, []);
+  },
+  savePurchaseOrders(orders: PurchaseOrder[]): void {
+    writeJSON(KEYS.PURCHASE_ORDERS, orders);
+  },
+
+  getTheme(): ThemeMode {
+    try {
+      const saved = window.localStorage.getItem(KEYS.THEME);
+      if (saved === 'dark' || saved === 'light') return saved;
+      return 'light';
+    } catch {
+      return 'light';
+    }
+  },
+  saveTheme(theme: ThemeMode): void {
+    try {
+      window.localStorage.setItem(KEYS.THEME, theme);
+    } catch {
+      // Ignore
+    }
+  },
+
+  getPendingQueue(): PendingSyncOperation[] {
+    return readJSON<PendingSyncOperation[]>(KEYS.PENDING_QUEUE, []);
+  },
+  savePendingQueue(queue: PendingSyncOperation[]): void {
+    writeJSON(KEYS.PENDING_QUEUE, queue);
+  },
+
+  getLastSyncAt(): string | null {
+    try {
+      return window.localStorage.getItem(KEYS.LAST_SYNC);
+    } catch {
+      return null;
+    }
+  },
+  saveLastSyncAt(iso: string | null): void {
+    try {
+      if (!iso) {
+        window.localStorage.removeItem(KEYS.LAST_SYNC);
+      } else {
+        window.localStorage.setItem(KEYS.LAST_SYNC, iso);
+      }
+    } catch {
+      // Ignore
+    }
+  },
+
+  getPreMigrationBackup(): PreMigrationBackupRecord | null {
+    return readJSONOptional<PreMigrationBackupRecord>(KEYS.PRE_MIGRATION_BACKUP);
+  },
+  savePreMigrationBackup(backup: PreMigrationBackupRecord | null): void {
+    try {
+      if (!backup) {
+        window.localStorage.removeItem(KEYS.PRE_MIGRATION_BACKUP);
+      } else {
+        window.localStorage.setItem(KEYS.PRE_MIGRATION_BACKUP, JSON.stringify(backup));
+      }
+    } catch {
+      // Ignore
+    }
+  },
+
+  getMigratedUids(): string[] {
+    return readJSON<string[]>(KEYS.MIGRATED_UIDS, []);
+  },
+  markUidMigrated(uid: string): void {
+    const existing = readJSON<string[]>(KEYS.MIGRATED_UIDS, []);
+    if (!existing.includes(uid)) {
+      writeJSON(KEYS.MIGRATED_UIDS, [...existing, uid]);
+    }
+  },
+
+  getDismissedMigrationUids(): string[] {
+    return readJSON<string[]>(KEYS.DISMISSED_MIGRATION_UIDS, []);
+  },
+  markMigrationDismissed(uid: string): void {
+    const existing = readJSON<string[]>(KEYS.DISMISSED_MIGRATION_UIDS, []);
+    if (!existing.includes(uid)) {
+      writeJSON(KEYS.DISMISSED_MIGRATION_UIDS, [...existing, uid]);
+    }
+  },
+  clearMigrationFlagsForUid(uid: string): void {
+    const migrated = readJSON<string[]>(KEYS.MIGRATED_UIDS, []).filter((id) => id !== uid);
+    const dismissed = readJSON<string[]>(KEYS.DISMISSED_MIGRATION_UIDS, []).filter((id) => id !== uid);
+    writeJSON(KEYS.MIGRATED_UIDS, migrated);
+    writeJSON(KEYS.DISMISSED_MIGRATION_UIDS, dismissed);
+  },
+
+  getWorkshopSettings(): WorkshopSettings {
+    if (typeof window === 'undefined') return DEFAULT_WORKSHOP_SETTINGS;
+    const stored = readJSONOptional<Partial<WorkshopSettings>>(KEYS.WORKSHOP_SETTINGS);
+    const merged = mergeWorkshopSettingsWithDefaults(stored);
+    if (!stored) {
+      writeJSON(KEYS.WORKSHOP_SETTINGS, merged);
+    }
+    return merged;
+  },
+  saveWorkshopSettings(settings: WorkshopSettings): void {
+    if (typeof window === 'undefined') return;
+    writeJSON(KEYS.WORKSHOP_SETTINGS, mergeWorkshopSettingsWithDefaults(settings));
+  },
+
+  getWorkshopBranding(): WorkshopBrandingAsset {
+    if (typeof window === 'undefined') return DEFAULT_WORKSHOP_BRANDING;
+    const stored = readJSONOptional<Partial<WorkshopBrandingAsset>>(KEYS.WORKSHOP_BRANDING);
+    return {
+      ...DEFAULT_WORKSHOP_BRANDING,
+      ...(stored ?? {}),
+      id: 'logo',
+    };
+  },
+  saveWorkshopBranding(asset: WorkshopBrandingAsset): void {
+    if (typeof window === 'undefined') return;
+    writeJSON(KEYS.WORKSHOP_BRANDING, asset);
+  },
+
+  getDocCounters(): Record<DocumentSeriesKey, DocumentCounterState> {
+    if (typeof window === 'undefined') return DEFAULT_DOC_COUNTERS;
+    const stored = readJSONOptional<Partial<Record<DocumentSeriesKey, DocumentCounterState>>>(
+      KEYS.DOC_COUNTERS
+    );
+    return { ...DEFAULT_DOC_COUNTERS, ...(stored ?? {}) };
+  },
+  saveDocCounters(counters: Record<DocumentSeriesKey, DocumentCounterState>): void {
+    if (typeof window === 'undefined') return;
+    writeJSON(KEYS.DOC_COUNTERS, counters);
+  },
+
+  getTeamMembers(): TeamMember[] {
+    if (typeof window === 'undefined') return DEFAULT_TEAM_MEMBERS;
+    return readJSON<TeamMember[]>(KEYS.TEAM_MEMBERS, DEFAULT_TEAM_MEMBERS);
+  },
+  saveTeamMembers(members: TeamMember[]): void {
+    if (typeof window === 'undefined') return;
+    writeJSON(KEYS.TEAM_MEMBERS, members);
+  },
+
+  getLastBackupAt(): string | null {
+    if (typeof window === 'undefined') return null;
+    try {
+      return window.localStorage.getItem(KEYS.LAST_BACKUP_AT);
+    } catch {
+      return null;
+    }
+  },
+  saveLastBackupAt(iso: string | null): void {
+    if (typeof window === 'undefined') return;
+    try {
+      if (!iso) {
+        window.localStorage.removeItem(KEYS.LAST_BACKUP_AT);
+      } else {
+        window.localStorage.setItem(KEYS.LAST_BACKUP_AT, iso);
+      }
+    } catch {
+      // Ignore
+    }
+  },
+
+  clearWorkshopSessionCache(): void {
+    if (typeof window === 'undefined') return;
+    try {
+      const keysToClear = [
+        KEYS.MATERIALS,
+        KEYS.CATEGORIES,
+        KEYS.UNITS,
+        KEYS.ACTIVITIES,
+        KEYS.TRANSACTIONS,
+        KEYS.PURCHASE_ORDERS,
+        KEYS.LAST_SYNC,
+        KEYS.PRE_MIGRATION_BACKUP,
+        KEYS.WORKSHOP_SETTINGS,
+        KEYS.WORKSHOP_BRANDING,
+        KEYS.DOC_COUNTERS,
+        KEYS.TEAM_MEMBERS,
+        KEYS.LAST_BACKUP_AT,
+      ];
+      for (const key of keysToClear) {
+        window.localStorage.removeItem(key);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  },
+};
+
+export function getStockHealth(material: Pick<Material, 'currentStock' | 'minimumStock'>): StockHealth {
+  if (material.currentStock <= 0) return 'Out of Stock';
+  if (material.currentStock <= material.minimumStock) return 'Low Stock';
+  return 'In Stock';
+}
+
+export function generateNextMaterialId(materials: Material[]): string {
+  let maxNum = 0;
+  for (const m of materials) {
+    const match = m.id.match(/^MAT-(\d+)$/);
+    if (match) {
+      const num = parseInt(match[1], 10);
+      if (num > maxNum) maxNum = num;
+    }
+  }
+  return `MAT-${String(maxNum + 1).padStart(4, '0')}`;
+}
+
+export function generateNextTransactionId(transactions: StockTransaction[]): string {
+  let maxNum = 0;
+  for (const t of transactions) {
+    const match = t.id.match(/^TXN-(\d+)$/);
+    if (match) {
+      const num = parseInt(match[1], 10);
+      if (num > maxNum) maxNum = num;
+    }
+  }
+  return `TXN-${String(maxNum + 1).padStart(4, '0')}`;
+}
+
+export function generateNextPurchaseOrderId(orders: PurchaseOrder[]): string {
+  let maxNum = 0;
+  for (const po of orders) {
+    const match = po.id.match(/^PO-REC-(\d+)$/);
+    if (match) {
+      const num = parseInt(match[1], 10);
+      if (num > maxNum) maxNum = num;
+    }
+  }
+  return `PO-REC-${String(maxNum + 1).padStart(4, '0')}`;
+}
+
+export function formatCurrency(value: number, settingsOverride?: WorkshopSettings): string {
+  const settings = settingsOverride ?? inventoryStorage.getWorkshopSettings();
+  return formatCurrencyWithSettings(value, settings.general);
+}
+
+export function formatNumber(value: number): string {
+  return new Intl.NumberFormat('en-US', {
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+
+export function formatRelativeDate(isoDate: string, settingsOverride?: WorkshopSettings): string {
+  const settings = settingsOverride ?? inventoryStorage.getWorkshopSettings();
+  return formatDateWithSettings(isoDate, settings.general);
+}
+
+export function formatDateTime(isoDate: string, settingsOverride?: WorkshopSettings): string {
+  const settings = settingsOverride ?? inventoryStorage.getWorkshopSettings();
+  return formatDateTimeWithSettings(isoDate, settings.general);
+}
