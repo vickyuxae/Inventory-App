@@ -39,6 +39,8 @@ function describePendingOperation(op: PendingSyncOperation): string {
       return `Stock ${p.transaction.type.replace(/_/g, ' ')}: ${p.transaction.id} (${p.transaction.stockDelta > 0 ? `+${p.transaction.stockDelta}` : p.transaction.stockDelta} units)`;
     case 'reverse_transaction':
       return `Reverse stock transaction ${p.transactionId}`;
+    case 'delete_transaction':
+      return `Delete stock transaction ${p.transactionId}`;
     case 'upsert_material':
       return `Save material ${p.material.materialCode} (${p.material.materialName})`;
     case 'archive_material':

@@ -19,6 +19,7 @@ import {
   Material,
   MaterialFormValues,
   MigrationCandidate,
+  NavigationTargetId,
   PendingSyncOperation,
   PendingSyncOperationPayload,
   PurchaseOrder,
@@ -43,6 +44,7 @@ import {
 import {
   createCloudBackup,
   deleteAllWorkshopDataCloud,
+  deleteDocumentsByIdsCloud,
   executeAtomicCloudTransaction,
   fetchCloudSnapshot,
   flushPendingSyncQueue,
@@ -119,6 +121,7 @@ interface InventoryContextValue {
     input: CreateTransactionInput
   ) => { ok: boolean; error?: string; transaction?: StockTransaction };
   reverseTransaction: (transactionId: string) => { ok: boolean; error?: string };
+  deleteTransaction: (transactionId: string) => void;
 
   // Phase 9 Purchase Orders
   createPurchaseOrder: (
@@ -200,6 +203,10 @@ interface InventoryContextValue {
     source?: 'latest_backup' | 'default_dataset';
   }) => Promise<{ ok: boolean; summary?: string; error?: string }>;
   deleteAllData: () => Promise<{ ok: boolean; error?: string }>;
+  deleteNavigationData: (
+    target: NavigationTargetId,
+    options?: { materialId?: string }
+  ) => Promise<{ ok: boolean; summary?: string; error?: string }>;
 }
 
 const InventoryContext = createContext<InventoryContextValue | null>(null);
@@ -584,14 +591,16 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       onCategories: (items) => {
         if (hasPendingOfflineWrites()) return;
         const next =
-          items.length > 0 || inventoryStorage.getDataCleared() ? items : DEFAULT_CATEGORIES;
+          items.length > 0 || inventoryStorage.isCategoriesExplicitlyEmpty()
+            ? items
+            : DEFAULT_CATEGORIES;
         setCategories(next);
         inventoryStorage.saveCategories(next);
       },
       onUnits: (items) => {
         if (hasPendingOfflineWrites()) return;
         const next =
-          items.length > 0 || inventoryStorage.getDataCleared() ? items : DEFAULT_UNITS;
+          items.length > 0 || inventoryStorage.isUnitsExplicitlyEmpty() ? items : DEFAULT_UNITS;
         setUnits(next);
         inventoryStorage.saveUnits(next);
       },
@@ -1135,6 +1144,29 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [enqueueSyncOperation, recordActivity]
   );
 
+  const deleteTransaction = useCallback(
+    (transactionId: string) => {
+      const existing = transactionsRef.current.find((t) => t.id === transactionId);
+      const nextTransactions = transactionsRef.current.filter((t) => t.id !== transactionId);
+      setTransactions(nextTransactions);
+      transactionsRef.current = nextTransactions;
+      inventoryStorage.saveTransactions(nextTransactions);
+      enqueueSyncOperation({ kind: 'delete_transaction', transactionId });
+
+      if (existing) {
+        const mat = materialsRef.current.find((m) => m.id === existing.materialId);
+        recordActivity(
+          'transaction',
+          existing.id,
+          mat ? `${mat.materialCode} · ${mat.materialName}` : existing.materialId,
+          'deleted',
+          `Removed ${TRANSACTION_LABELS[existing.type]} log (${existing.documentNumber || existing.id})`
+        );
+      }
+    },
+    [enqueueSyncOperation, recordActivity]
+  );
+
   const computeOrderTotals = (items: PurchaseOrderItem[]) => {
     const normalized = items.map((item) => {
       const orderedQuantity = Math.max(0, Number(item.orderedQuantity) || 0);
@@ -1411,15 +1443,16 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         (op) => op.ownerId === user.uid && op.status === 'pending'
       );
       if (!hasPending) {
-        const isCleared = inventoryStorage.getDataCleared();
         applyLocalSnapshot({
           ...cloud.snapshot,
           categories:
-            cloud.snapshot.categories.length > 0 || isCleared
+            cloud.snapshot.categories.length > 0 || inventoryStorage.isCategoriesExplicitlyEmpty()
               ? cloud.snapshot.categories
               : DEFAULT_CATEGORIES,
           units:
-            cloud.snapshot.units.length > 0 || isCleared ? cloud.snapshot.units : DEFAULT_UNITS,
+            cloud.snapshot.units.length > 0 || inventoryStorage.isUnitsExplicitlyEmpty()
+              ? cloud.snapshot.units
+              : DEFAULT_UNITS,
         });
       }
       const nowIso = new Date().toISOString();
@@ -2085,6 +2118,274 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, [applyLocalSnapshot, isVerified, resetCountersAfterClear, updatePendingQueue, user]);
 
+  const deleteNavigationData = useCallback(
+    async (
+      target: NavigationTargetId,
+      options?: { materialId?: string }
+    ): Promise<{ ok: boolean; summary?: string; error?: string }> => {
+      if (target === 'dashboard' || target === 'settings' || target === 'account') {
+        const res = await deleteAllData();
+        return res.ok
+          ? { ok: true, summary: 'All workshop inventory data has been deleted.' }
+          : res;
+      }
+
+      if (target === 'material-detail') {
+        const matId = options?.materialId;
+        if (!matId) {
+          return { ok: false, error: 'Material could not be identified for deletion.' };
+        }
+        const existing = materialsRef.current.find((m) => m.id === matId);
+        if (!existing) {
+          return { ok: false, error: 'Material was already removed.' };
+        }
+        deleteMaterial(matId);
+        const summary = `Deleted material ${existing.materialCode} · ${existing.materialName}.`;
+        setSyncNotice(summary);
+        return { ok: true, summary };
+      }
+
+      setSyncingNow(true);
+      setSyncError(null);
+      setSyncNotice(null);
+
+      try {
+        const cloudReady = Boolean(user && isVerified && isOnlineRef.current);
+
+        if (target === 'materials') {
+          const ids = materialsRef.current.map((m) => m.id);
+          if (ids.length === 0) {
+            return { ok: false, error: 'No materials exist to delete.' };
+          }
+          if (cloudReady && user) {
+            await deleteDocumentsByIdsCloud(user.uid, 'materials', ids);
+            const idSet = new Set(ids);
+            updatePendingQueue((prev) =>
+              prev.filter((op) => {
+                if (op.payload.kind === 'upsert_material') return !idSet.has(op.payload.material.id);
+                if (op.payload.kind === 'archive_material' || op.payload.kind === 'delete_material') {
+                  return !idSet.has(op.payload.materialId);
+                }
+                return true;
+              })
+            );
+          } else {
+            for (const id of ids) {
+              enqueueSyncOperation({ kind: 'delete_material', materialId: id });
+            }
+          }
+          setMaterials([]);
+          materialsRef.current = [];
+          inventoryStorage.saveMaterials([]);
+          recordActivity(
+            'material',
+            'BULK',
+            'All Materials',
+            'deleted',
+            `Deleted ${ids.length} material record(s)`
+          );
+          const summary = `Deleted ${ids.length} material record(s).`;
+          setSyncNotice(summary);
+          return { ok: true, summary };
+        }
+
+        if (target === 'categories') {
+          const usedCatIds = new Set(materialsRef.current.map((m) => m.categoryId));
+          const removable = categoriesRef.current.filter((c) => !usedCatIds.has(c.id));
+          if (removable.length === 0) {
+            const msg =
+              categoriesRef.current.length === 0
+                ? 'No categories exist to delete.'
+                : 'Cannot delete categories while materials remain assigned to them. Delete or reassign materials first.';
+            setSyncError(msg);
+            return { ok: false, error: msg };
+          }
+          const ids = removable.map((c) => c.id);
+          const idSet = new Set(ids);
+          if (cloudReady && user) {
+            await deleteDocumentsByIdsCloud(user.uid, 'categories', ids);
+            updatePendingQueue((prev) =>
+              prev.filter((op) => {
+                if (op.payload.kind === 'upsert_category') return !idSet.has(op.payload.category.id);
+                if (op.payload.kind === 'delete_category') return !idSet.has(op.payload.categoryId);
+                return true;
+              })
+            );
+          } else {
+            for (const id of ids) {
+              enqueueSyncOperation({ kind: 'delete_category', categoryId: id });
+            }
+          }
+          const next = categoriesRef.current.filter((c) => !idSet.has(c.id));
+          setCategories(next);
+          categoriesRef.current = next;
+          inventoryStorage.saveCategories(next);
+          recordActivity(
+            'category',
+            'BULK',
+            'Unused Categories',
+            'deleted',
+            `Deleted ${ids.length} unused category record(s)`
+          );
+          const kept = categoriesRef.current.length;
+          const summary =
+            kept > 0
+              ? `Deleted ${ids.length} unused category record(s); kept ${kept} in use by materials.`
+              : `Deleted all ${ids.length} category record(s).`;
+          setSyncNotice(summary);
+          return { ok: true, summary };
+        }
+
+        if (target === 'units') {
+          const usedUnitIds = new Set(materialsRef.current.map((m) => m.unitId));
+          const removable = unitsRef.current.filter((u) => !usedUnitIds.has(u.id));
+          if (removable.length === 0) {
+            const msg =
+              unitsRef.current.length === 0
+                ? 'No units exist to delete.'
+                : 'Cannot delete units while materials still reference them. Delete or reassign materials first.';
+            setSyncError(msg);
+            return { ok: false, error: msg };
+          }
+          const ids = removable.map((u) => u.id);
+          const idSet = new Set(ids);
+          if (cloudReady && user) {
+            await deleteDocumentsByIdsCloud(user.uid, 'units', ids);
+            updatePendingQueue((prev) =>
+              prev.filter((op) => {
+                if (op.payload.kind === 'upsert_unit') return !idSet.has(op.payload.unit.id);
+                if (op.payload.kind === 'delete_unit') return !idSet.has(op.payload.unitId);
+                return true;
+              })
+            );
+          } else {
+            for (const id of ids) {
+              enqueueSyncOperation({ kind: 'delete_unit', unitId: id });
+            }
+          }
+          const next = unitsRef.current.filter((u) => !idSet.has(u.id));
+          setUnits(next);
+          unitsRef.current = next;
+          inventoryStorage.saveUnits(next);
+          recordActivity(
+            'unit',
+            'BULK',
+            'Unused Units',
+            'deleted',
+            `Deleted ${ids.length} unused unit record(s)`
+          );
+          const kept = unitsRef.current.length;
+          const summary =
+            kept > 0
+              ? `Deleted ${ids.length} unused unit(s); kept ${kept} referenced by materials.`
+              : `Deleted all ${ids.length} unit(s).`;
+          setSyncNotice(summary);
+          return { ok: true, summary };
+        }
+
+        if (target === 'purchases') {
+          const ids = purchaseOrdersRef.current.map((po) => po.id);
+          if (ids.length === 0) {
+            return { ok: false, error: 'No purchase orders exist to delete.' };
+          }
+          const idSet = new Set(ids);
+          if (cloudReady && user) {
+            await deleteDocumentsByIdsCloud(user.uid, 'purchaseOrders', ids);
+            updatePendingQueue((prev) =>
+              prev.filter((op) => {
+                if (op.payload.kind === 'upsert_purchase_order') {
+                  return !idSet.has(op.payload.purchaseOrder.id);
+                }
+                if (op.payload.kind === 'delete_purchase_order') {
+                  return !idSet.has(op.payload.purchaseOrderId);
+                }
+                return true;
+              })
+            );
+          } else {
+            for (const id of ids) {
+              enqueueSyncOperation({ kind: 'delete_purchase_order', purchaseOrderId: id });
+            }
+          }
+          setPurchaseOrders([]);
+          purchaseOrdersRef.current = [];
+          inventoryStorage.savePurchaseOrders([]);
+          recordActivity(
+            'purchase_order',
+            'BULK',
+            'All Purchase Orders',
+            'deleted',
+            `Deleted ${ids.length} purchase order(s)`
+          );
+          const summary = `Deleted ${ids.length} purchase order(s).`;
+          setSyncNotice(summary);
+          return { ok: true, summary };
+        }
+
+        // Stock ledger operations: incoming | usage | returns | wastage | adjustments
+        const matchesMode = (type: StockTransaction['type']) => {
+          if (target === 'incoming') return type === 'incoming';
+          if (target === 'usage') return type === 'usage';
+          if (target === 'returns') return type === 'return_to_stock' || type === 'return_to_supplier';
+          if (target === 'wastage') return type === 'wastage';
+          if (target === 'adjustments') return type === 'adjustment';
+          return false;
+        };
+
+        const matching = transactionsRef.current.filter((t) => matchesMode(t.type));
+        if (matching.length === 0) {
+          return { ok: false, error: 'No entries exist in this ledger to delete.' };
+        }
+
+        const ids = matching.map((t) => t.id);
+        const idSet = new Set(ids);
+        if (cloudReady && user) {
+          await deleteDocumentsByIdsCloud(user.uid, 'transactions', ids);
+          updatePendingQueue((prev) =>
+            prev.filter((op) => {
+              if (op.payload.kind === 'record_transaction') {
+                return !idSet.has(op.payload.transaction.id);
+              }
+              if (
+                op.payload.kind === 'reverse_transaction' ||
+                op.payload.kind === 'delete_transaction'
+              ) {
+                return !idSet.has(op.payload.transactionId);
+              }
+              return true;
+            })
+          );
+        } else {
+          for (const id of ids) {
+            enqueueSyncOperation({ kind: 'delete_transaction', transactionId: id });
+          }
+        }
+
+        const nextTransactions = transactionsRef.current.filter((t) => !idSet.has(t.id));
+        setTransactions(nextTransactions);
+        transactionsRef.current = nextTransactions;
+        inventoryStorage.saveTransactions(nextTransactions);
+        recordActivity(
+          'transaction',
+          'BULK',
+          `${target} ledger`,
+          'deleted',
+          `Deleted ${ids.length} ${target} transaction log(s)`
+        );
+        const summary = `Deleted ${ids.length} ${target} record(s).`;
+        setSyncNotice(summary);
+        return { ok: true, summary };
+      } catch (err) {
+        const msg = formatFirestoreErrorForUser(err);
+        setSyncError(msg);
+        return { ok: false, error: msg };
+      } finally {
+        setSyncingNow(false);
+      }
+    },
+    [deleteAllData, deleteMaterial, enqueueSyncOperation, isVerified, recordActivity, updatePendingQueue, user]
+  );
+
   const clearSyncMessages = useCallback(() => {
     setSyncError(null);
     setSyncNotice(null);
@@ -2134,6 +2435,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       deleteUnit,
       recordTransaction,
       reverseTransaction,
+      deleteTransaction,
       createPurchaseOrder,
       updatePurchaseOrder,
       deletePurchaseOrder,
@@ -2168,6 +2470,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       confirmImportBundle,
       restoreAllData,
       deleteAllData,
+      deleteNavigationData,
     }),
     [
       activities,
@@ -2186,7 +2489,9 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       deleteAllData,
       deleteCategory,
       deleteMaterial,
+      deleteNavigationData,
       deletePurchaseOrder,
+      deleteTransaction,
       deleteUnit,
       dismissMigrationPrompt,
       exportInventoryJson,

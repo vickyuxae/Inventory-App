@@ -985,6 +985,18 @@ export async function reverseCloudTransaction(
   }
 }
 
+export async function deleteTransactionFromCloud(
+  uid: string,
+  transactionId: string
+): Promise<void> {
+  const path = `users/${uid}/transactions/${transactionId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'transactions', transactionId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 export async function flushPendingSyncQueue(
   uid: string,
   queue: PendingSyncOperation[]
@@ -1099,6 +1111,10 @@ export async function flushPendingSyncQueue(
       } else {
         syncedCount += 1;
       }
+    } else if (p.kind === 'delete_transaction') {
+      await deleteTransactionFromCloud(uid, p.transactionId);
+      syncedCount += 1;
+      processedOpIds.push(op.opId);
     } else if (p.kind === 'upsert_purchase_order') {
       await pushPurchaseOrderToCloud(uid, p.purchaseOrder);
       syncedCount += 1;
@@ -1838,6 +1854,18 @@ async function deleteCollectionForOwner(uid: string, subcol: string): Promise<vo
 
     if (docsToDelete.length < 350) break;
   }
+}
+
+export async function deleteDocumentsByIdsCloud(
+  uid: string,
+  subcol: 'materials' | 'categories' | 'units' | 'purchaseOrders' | 'transactions',
+  ids: string[]
+): Promise<void> {
+  if (ids.length === 0) return;
+  const ops = ids.map((id) => (batch: ReturnType<typeof writeBatch>) => {
+    batch.delete(doc(db, 'users', uid, subcol, id));
+  });
+  await commitInBatches(ops, `users/${uid}/${subcol}`);
 }
 
 export async function deleteAllWorkshopDataCloud(uid: string): Promise<void> {

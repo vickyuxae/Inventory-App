@@ -301,9 +301,25 @@ export type PendingSyncOperationPayload =
       expectedPreviousStock: number;
     }
   | { kind: 'reverse_transaction'; transactionId: string; materialId: string; revertedFromStock: number }
+  | { kind: 'delete_transaction'; transactionId: string }
   | { kind: 'upsert_purchase_order'; purchaseOrder: PurchaseOrder }
   | { kind: 'delete_purchase_order'; purchaseOrderId: string }
   | { kind: 'record_activity'; activity: ActivityLog };
+
+export type NavigationTargetId =
+  | 'dashboard'
+  | 'materials'
+  | 'material-detail'
+  | 'categories'
+  | 'units'
+  | 'purchases'
+  | 'incoming'
+  | 'usage'
+  | 'returns'
+  | 'wastage'
+  | 'adjustments'
+  | 'settings'
+  | 'account';
 
 export interface PendingSyncOperation {
   opId: string;

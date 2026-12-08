@@ -305,6 +305,28 @@ export const inventoryStorage = {
       return false;
     }
   },
+  isCategoriesExplicitlyEmpty(): boolean {
+    if (typeof window === 'undefined') return false;
+    try {
+      return (
+        window.localStorage.getItem(KEYS.DATA_CLEARED) === 'true' ||
+        window.localStorage.getItem(KEYS.CATEGORIES) === '[]'
+      );
+    } catch {
+      return false;
+    }
+  },
+  isUnitsExplicitlyEmpty(): boolean {
+    if (typeof window === 'undefined') return false;
+    try {
+      return (
+        window.localStorage.getItem(KEYS.DATA_CLEARED) === 'true' ||
+        window.localStorage.getItem(KEYS.UNITS) === '[]'
+      );
+    } catch {
+      return false;
+    }
+  },
   saveDataCleared(cleared: boolean): void {
     if (typeof window === 'undefined') return;
     try {

@@ -1,8 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowDownLeft,
   ArrowUpRight,
   FileText,
+  MoreVertical,
   RefreshCw,
   RotateCcw,
   Trash2,
@@ -42,11 +44,56 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
     pendingQueue,
     conflicts,
     reverseTransaction,
+    deleteTransaction,
   } = useInventory();
   const { workshopSettings, workshopBranding, allocateDocumentNumber } = useSettings();
   const { openPdfPreview } = useReportExport();
   const [reverseTarget, setReverseTarget] = useState<StockTransaction | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<StockTransaction | null>(null);
   const [reverseError, setReverseError] = useState<string | null>(null);
+  const [openMenuTxId, setOpenMenuTxId] = useState<string | null>(null);
+  const [menuCoords, setMenuCoords] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuPopupRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!openMenuTxId) return;
+    const onOutside = (e: MouseEvent | TouchEvent) => {
+      const node = e.target as Node;
+      if (menuTriggerRef.current?.contains(node) || menuPopupRef.current?.contains(node)) return;
+      setOpenMenuTxId(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenuTxId(null);
+    };
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('touchstart', onOutside);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('touchstart', onOutside);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [openMenuTxId]);
+
+  const toggleRowMenu = (e: React.MouseEvent<HTMLButtonElement>, txId: string) => {
+    e.stopPropagation();
+    if (openMenuTxId === txId) {
+      setOpenMenuTxId(null);
+      return;
+    }
+    menuTriggerRef.current = e.currentTarget;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const menuWidth = 200;
+    const estimatedHeight = 132;
+    const left = Math.max(12, Math.min(window.innerWidth - menuWidth - 12, rect.right - menuWidth));
+    const top =
+      rect.bottom + estimatedHeight > window.innerHeight - 12
+        ? Math.max(12, rect.top - estimatedHeight)
+        : rect.bottom + 6;
+    setMenuCoords({ top, left });
+    setOpenMenuTxId(txId);
+  };
 
   const txSyncStateMap = useMemo(() => {
     const map = new Map<string, 'pending' | 'conflict'>();
@@ -160,6 +207,12 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
       setReverseError(null);
     }
     setReverseTarget(null);
+  };
+
+  const handleConfirmDeleteTx = () => {
+    if (!deleteTarget) return;
+    deleteTransaction(deleteTarget.id);
+    setDeleteTarget(null);
   };
 
   const renderTypeLabel = (tx: StockTransaction) => {
@@ -342,16 +395,13 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
-                            setReverseError(null);
-                            setReverseTarget(tx);
-                          }}
-                          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-stone-500 hover:bg-stone-100 hover:text-amber-700 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-amber-400 cursor-pointer"
-                          title="Reverse this transaction and restore stock"
-                          aria-label={`Reverse ${tx.id}`}
+                          onClick={(e) => toggleRowMenu(e, tx.id)}
+                          aria-expanded={openMenuTxId === tx.id}
+                          aria-haspopup="menu"
+                          aria-label={`More options for ${tx.documentNumber || tx.id}`}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-stone-500 hover:bg-stone-100 hover:text-stone-900 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-stone-100 cursor-pointer"
                         >
-                          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Reverse</span>
+                          <MoreVertical className="h-4 w-4" aria-hidden="true" />
                         </button>
                       </div>
                     </td>
@@ -451,20 +501,73 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setReverseError(null);
-                    setReverseTarget(tx);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
+                  onClick={(e) => toggleRowMenu(e, tx.id)}
+                  aria-expanded={openMenuTxId === tx.id}
+                  aria-haspopup="menu"
+                  aria-label={`More options for ${tx.documentNumber || tx.id}`}
+                  className="inline-flex items-center justify-center rounded-lg border border-stone-200 px-2.5 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  <span>Reverse Entry</span>
+                  <MoreVertical className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
             </article>
           );
         })}
       </div>
+
+      {openMenuTxId &&
+        typeof document !== 'undefined' &&
+        (() => {
+          const activeTx = transactions.find((t) => t.id === openMenuTxId);
+          if (!activeTx) return null;
+          return createPortal(
+            <div
+              ref={menuPopupRef}
+              role="menu"
+              style={{ top: `${menuCoords.top}px`, left: `${menuCoords.left}px` }}
+              className="fixed z-[80] w-48 overflow-hidden rounded-xl border border-stone-200 bg-white p-1.5 shadow-xl dark:border-stone-700 dark:bg-[#1C1B19]"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenuTxId(null);
+                  void handleDownloadTransactionPdf(activeTx, true);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-stone-700 hover:bg-stone-100 dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
+              >
+                <FileText className="h-3.5 w-3.5 text-[#9A5B25]" aria-hidden="true" />
+                <span>View Voucher PDF</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenuTxId(null);
+                  setReverseError(null);
+                  setReverseTarget(activeTx);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-stone-700 hover:bg-stone-100 dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
+                <span>Reverse &amp; Restore Stock</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenuTxId(null);
+                  setDeleteTarget(activeTx);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30 cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Delete Entry</span>
+              </button>
+            </div>,
+            document.body
+          );
+        })()}
 
       <ConfirmDialog
         isOpen={!!reverseTarget}
@@ -480,6 +583,22 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
         confirmLabel="Reverse Entry"
         onConfirm={handleConfirmReverse}
         onCancel={() => setReverseTarget(null)}
+      />
+
+      <ConfirmDialog
+        isOpen={!!deleteTarget}
+        tone="danger"
+        title="Delete Transaction Entry"
+        message={
+          deleteTarget
+            ? `Delete transaction ${deleteTarget.documentNumber || deleteTarget.id}? Current material stock balances will not be altered.`
+            : ''
+        }
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        confirmDelaySeconds={3}
+        onConfirm={handleConfirmDeleteTx}
+        onCancel={() => setDeleteTarget(null)}
       />
     </div>
   );

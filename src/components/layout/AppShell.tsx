@@ -35,6 +35,7 @@ import { InstallGuideModal } from '../pwa/InstallGuideModal';
 import { OfflineIndicator } from '../pwa/OfflineIndicator';
 import { PWAInstallButton } from '../pwa/PWAInstallButton';
 import { PWAUpdateBanner } from '../pwa/PWAUpdateBanner';
+import { NavigationDeleteSpec, NavigationOptionsMenu } from './NavigationOptionsMenu';
 
 interface AppShellProps {
   route: ActiveRoute;
@@ -51,16 +52,21 @@ export const AppShell: React.FC<AppShellProps> = ({
   onOpenDocumentCenter,
   children,
 }) => {
-  const { user, profile, authError, clearAuthMessages, logout } = useAuth();
+  const { user, profile, isVerified, authError, clearAuthMessages, logout } = useAuth();
   const {
     theme,
     toggleTheme,
     materials,
+    categories,
+    units,
     transactions,
     purchaseOrders,
+    isOnline,
     syncStatus,
     syncError,
+    syncNow,
     clearSyncMessages,
+    deleteNavigationData,
     pendingQueue,
     conflicts,
   } = useInventory();
@@ -74,6 +80,12 @@ export const AppShell: React.FC<AppShellProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const [deleteTargetSpec, setDeleteTargetSpec] = useState<NavigationDeleteSpec | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [navDeleteFeedback, setNavDeleteFeedback] = useState<{
+    type: 'success' | 'info';
+    message: string;
+  } | null>(null);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -265,34 +277,94 @@ export const AppShell: React.FC<AppShellProps> = ({
     .slice(0, 2)
     .toUpperCase();
 
+  const handleRequestNavDelete = (spec: NavigationDeleteSpec) => {
+    setMobileMenuOpen(false);
+    if (!spec.hasAnyData) {
+      if (spec.target === 'categories' && categories.length > 0) {
+        setNavDeleteFeedback({
+          type: 'info',
+          message:
+            'All existing categories are currently assigned to materials. Delete or reassign materials first.',
+        });
+      } else if (spec.target === 'units' && units.length > 0) {
+        setNavDeleteFeedback({
+          type: 'info',
+          message:
+            'All existing units are currently used by materials. Delete or reassign materials first.',
+        });
+      } else {
+        setNavDeleteFeedback({
+          type: 'info',
+          message: `No records in ${spec.navLabel} to delete.`,
+        });
+      }
+      return;
+    }
+    setNavDeleteFeedback(null);
+    setDeleteTargetSpec(spec);
+  };
+
+  const handleConfirmNavDelete = async () => {
+    if (!deleteTargetSpec || deleteBusy) return;
+    setDeleteBusy(true);
+    try {
+      const res = await deleteNavigationData(deleteTargetSpec.target, {
+        materialId: deleteTargetSpec.materialId,
+      });
+      const wasMaterialDetail = deleteTargetSpec.target === 'material-detail';
+      setDeleteTargetSpec(null);
+      if (res.ok) {
+        if (wasMaterialDetail) {
+          onNavigate({ view: 'materials' });
+        }
+        if (res.summary) {
+          setNavDeleteFeedback({ type: 'success', message: res.summary });
+        }
+      }
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
+
   const renderNavButton = (item: NavItem) => {
     const Icon = item.icon;
     return (
-      <button
+      <div
         key={item.id}
-        type="button"
-        onClick={() => handleSelectNav(item.id)}
-        aria-current={item.isActive ? 'page' : undefined}
-        className={`flex min-h-[42px] w-full items-center justify-between gap-3 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+        className={`flex min-h-[42px] w-full items-center gap-1 rounded-lg pr-1 transition-colors ${
           item.isActive
             ? 'bg-[#9A5B25] text-white'
             : 'text-stone-300 hover:bg-stone-800/80 hover:text-white'
         }`}
       >
-        <span className="flex items-center gap-3">
-          <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{item.label}</span>
-        </span>
-        {typeof item.count === 'number' && (
-          <span
-            className={`font-mono text-xs tabular-nums ${
-              item.isActive ? 'text-amber-100' : 'text-stone-500'
-            }`}
-          >
-            {item.count}
+        <button
+          type="button"
+          onClick={() => handleSelectNav(item.id)}
+          aria-current={item.isActive ? 'page' : undefined}
+          className="flex min-h-[42px] min-w-0 flex-1 items-center justify-between gap-2 pl-3.5 pr-1 py-2 text-left text-sm font-medium cursor-pointer whitespace-nowrap"
+        >
+          <span className="flex min-w-0 items-center gap-3">
+            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="truncate">{item.label}</span>
           </span>
-        )}
-      </button>
+          {typeof item.count === 'number' && (
+            <span
+              className={`font-mono text-xs tabular-nums ${
+                item.isActive ? 'text-amber-100' : 'text-stone-500'
+              }`}
+            >
+              {item.count}
+            </span>
+          )}
+        </button>
+        <NavigationOptionsMenu
+          target={item.id}
+          variant="sidebar"
+          isActive={item.isActive}
+          onOpenNav={() => handleSelectNav(item.id)}
+          onRequestDelete={handleRequestNavDelete}
+        />
+      </div>
     );
   };
 
@@ -361,21 +433,42 @@ export const AppShell: React.FC<AppShellProps> = ({
             Settings &amp; Cloud
           </div>
           {accountNavItems.map(renderNavButton)}
-          <button
-            type="button"
-            onClick={() => {
-              onNavigate({ view: 'settings', section: 'app-pwa' });
-              setMobileMenuOpen(false);
-            }}
-            className={`flex min-h-[42px] w-full items-center gap-3 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+          <div
+            className={`flex min-h-[42px] w-full items-center gap-1 rounded-lg pr-1 transition-colors ${
               route.view === 'settings' && route.section === 'app-pwa'
                 ? 'bg-[#9A5B25] text-white'
                 : 'text-stone-300 hover:bg-stone-800/80 hover:text-white'
             }`}
           >
-            <Smartphone className="h-4 w-4 shrink-0 text-[#D48B4B]" aria-hidden="true" />
-            <span>Install &amp; PWA App</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                onNavigate({ view: 'settings', section: 'app-pwa' });
+                setMobileMenuOpen(false);
+              }}
+              className="flex min-h-[42px] min-w-0 flex-1 items-center gap-3 pl-3.5 pr-1 py-2 text-left text-sm font-medium cursor-pointer whitespace-nowrap"
+            >
+              <Smartphone
+                className={`h-4 w-4 shrink-0 ${
+                  route.view === 'settings' && route.section === 'app-pwa'
+                    ? 'text-white'
+                    : 'text-[#D48B4B]'
+                }`}
+                aria-hidden="true"
+              />
+              <span className="truncate">Install &amp; PWA App</span>
+            </button>
+            <NavigationOptionsMenu
+              target="settings"
+              variant="sidebar"
+              isActive={route.view === 'settings' && route.section === 'app-pwa'}
+              onOpenNav={() => {
+                onNavigate({ view: 'settings', section: 'app-pwa' });
+                setMobileMenuOpen(false);
+              }}
+              onRequestDelete={handleRequestNavDelete}
+            />
+          </div>
           {onOpenDocumentCenter && (
             <button
               type="button"
@@ -539,6 +632,15 @@ export const AppShell: React.FC<AppShellProps> = ({
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
 
+            <NavigationOptionsMenu
+              target={route.view}
+              materialId={route.view === 'material-detail' ? route.materialId : undefined}
+              variant="header"
+              canSyncNow={Boolean(user && isVerified && isOnline)}
+              onSyncNow={() => void syncNow()}
+              onRequestDelete={handleRequestNavDelete}
+            />
+
             {/* User Profile Menu */}
             <div ref={profileMenuRef} className="relative">
               <button
@@ -696,6 +798,31 @@ export const AppShell: React.FC<AppShellProps> = ({
           </div>
         )}
 
+        {navDeleteFeedback && (
+          <div
+            role="status"
+            className="no-print mx-auto mt-4 w-full max-w-7xl px-4 sm:px-6 lg:px-8"
+          >
+            <div
+              className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${
+                navDeleteFeedback.type === 'success'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200'
+                  : 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200'
+              }`}
+            >
+              <span className="font-medium">{navDeleteFeedback.message}</span>
+              <button
+                type="button"
+                onClick={() => setNavDeleteFeedback(null)}
+                aria-label="Dismiss notification"
+                className="rounded-lg p-1 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Main Viewport */}
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-5 pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:py-6">
           {children}
@@ -752,6 +879,21 @@ export const AppShell: React.FC<AppShellProps> = ({
           void logout();
         }}
         onCancel={() => setLogoutConfirmOpen(false)}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(deleteTargetSpec)}
+        tone="danger"
+        title={deleteTargetSpec?.confirmTitle ?? 'Delete Data'}
+        message={deleteTargetSpec?.confirmMessage ?? ''}
+        confirmLabel={deleteTargetSpec?.confirmLabel ?? 'Delete'}
+        cancelLabel="Cancel"
+        confirmDelaySeconds={3}
+        busy={deleteBusy}
+        onConfirm={() => void handleConfirmNavDelete()}
+        onCancel={() => {
+          if (!deleteBusy) setDeleteTargetSpec(null);
+        }}
       />
     </div>
   );

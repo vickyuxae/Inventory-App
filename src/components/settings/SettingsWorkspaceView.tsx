@@ -3120,7 +3120,7 @@ export const SettingsWorkspaceView: React.FC<SettingsWorkspaceViewProps> = ({
         confirmLabel={deleteDataBusy ? 'Deleting...' : 'Delete'}
         cancelLabel="Cancel"
         tone="danger"
-        confirmDelaySeconds={5}
+        confirmDelaySeconds={3}
         busy={deleteDataBusy}
         onCancel={() => {
           if (!deleteDataBusy) setDeleteDataConfirmOpen(false);
