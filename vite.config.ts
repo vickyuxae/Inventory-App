@@ -6,10 +6,13 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const appVersion = '10.0.0';
+  const buildTimestamp = new Date().toISOString();
+
   return {
     define: {
-      __APP_VERSION__: JSON.stringify('10.0.0'),
-      __BUILD_TIMESTAMP__: JSON.stringify(new Date().toISOString()),
+      __APP_VERSION__: JSON.stringify(appVersion),
+      __BUILD_TIMESTAMP__: JSON.stringify(buildTimestamp),
     },
     plugins: [
       react(),
@@ -96,9 +99,14 @@ export default defineConfig(() => {
           cleanupOutdatedCaches: true,
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globIgnores: ['**/version.json'],
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/__/, /^\/api\//],
+          navigateFallbackDenylist: [/^\/__/, /^\/api\//, /^\/version\.json$/],
           runtimeCaching: [
+            {
+              urlPattern: /\/version\.json(\?.*)?$/i,
+              handler: 'NetworkOnly',
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
@@ -134,6 +142,33 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
+      // Serves /version.json in dev and emits dist/version.json on build for reliable update detection
+      {
+        name: 'app-version-manifest',
+        configureServer(server) {
+          server.middlewares.use((req, res, next) => {
+            const urlPath = req.url?.split('?')[0];
+            if (urlPath === '/version.json') {
+              res.setHeader('Content-Type', 'application/json');
+              res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+              res.end(JSON.stringify({version: appVersion, buildTimestamp}));
+              return;
+            }
+            next();
+          });
+        },
+        closeBundle(error?: Error): void {
+          if (error) return;
+          const distDir = path.resolve(__dirname, 'dist');
+          if (fs.existsSync(distDir)) {
+            fs.writeFileSync(
+              path.join(distDir, 'version.json'),
+              JSON.stringify({version: appVersion, buildTimestamp}, null, 2),
+              'utf-8'
+            );
+          }
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

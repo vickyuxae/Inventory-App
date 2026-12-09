@@ -196,10 +196,13 @@ export const SettingsWorkspaceView: React.FC<SettingsWorkspaceViewProps> = ({
     device,
     appVersion,
     buildTimestamp,
+    latestVersionInfo,
     needRefresh,
     offlineReady,
     swReady,
     updateChecking,
+    isUpdating,
+    updateStatus,
     lastUpdateCheckAt,
     updateNotice,
     openInstallGuide,
@@ -2789,9 +2792,30 @@ export const SettingsWorkspaceView: React.FC<SettingsWorkspaceViewProps> = ({
               <div className="rounded-xl border border-stone-200 bg-white p-6 dark:border-stone-800 dark:bg-[#1C1B19]">
                 <div className="flex flex-wrap items-start justify-between gap-4 border-b border-stone-200 pb-4 dark:border-stone-800">
                   <div>
-                    <h2 className="font-display text-base font-semibold text-stone-900 dark:text-stone-100">
-                      Application Updates &amp; Asset Cache
-                    </h2>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="font-display text-base font-semibold text-stone-900 dark:text-stone-100">
+                        Application Updates &amp; Asset Cache
+                      </h2>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                          needRefresh || updateStatus === 'available'
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                            : updateStatus === 'checking' || isUpdating
+                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                            : 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300'
+                        }`}
+                      >
+                        {isUpdating
+                          ? 'Updating...'
+                          : updateChecking
+                          ? 'Checking...'
+                          : needRefresh || updateStatus === 'available'
+                          ? 'Update Available'
+                          : updateStatus === 'up-to-date'
+                          ? 'Up to Date'
+                          : `v${appVersion}`}
+                      </span>
+                    </div>
                     <p className="mt-0.5 text-xs text-stone-500 dark:text-stone-400">
                       Check for new workshop app releases or clear cached interface assets. Clearing asset cache never deletes local inventory or pending offline transactions.
                     </p>
@@ -2800,16 +2824,17 @@ export const SettingsWorkspaceView: React.FC<SettingsWorkspaceViewProps> = ({
                     {needRefresh && (
                       <button
                         type="button"
+                        disabled={isUpdating}
                         onClick={() => void applyUpdate()}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer"
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
                       >
-                        <RefreshCw className="h-3.5 w-3.5" />
-                        <span>Update Now</span>
+                        <RefreshCw className={`h-3.5 w-3.5 ${isUpdating ? 'animate-spin' : ''}`} />
+                        <span>{isUpdating ? 'Updating...' : 'Update Now'}</span>
                       </button>
                     )}
                     <button
                       type="button"
-                      disabled={updateChecking}
+                      disabled={updateChecking || isUpdating}
                       onClick={() => void checkForUpdates()}
                       className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#9A5B25] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#824B1D] disabled:opacity-60 cursor-pointer"
                     >
@@ -2818,8 +2843,9 @@ export const SettingsWorkspaceView: React.FC<SettingsWorkspaceViewProps> = ({
                     </button>
                     <button
                       type="button"
+                      disabled={isUpdating}
                       onClick={() => void clearAppCache()}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3.5 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 cursor-pointer"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3.5 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 cursor-pointer"
                     >
                       <HardDrive className="h-3.5 w-3.5 text-stone-500" />
                       <span>Clear Asset Cache</span>
@@ -2840,11 +2866,25 @@ export const SettingsWorkspaceView: React.FC<SettingsWorkspaceViewProps> = ({
                   </div>
                 )}
 
-                {lastUpdateCheckAt && (
-                  <p className="mt-3 text-xs text-stone-500 dark:text-stone-400">
-                    Last checked: <span className="font-mono">{formatDateTimeWithSettings(lastUpdateCheckAt, workshopSettings.general)}</span>
-                  </p>
-                )}
+                <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-1 text-xs text-stone-500 dark:text-stone-400">
+                  {lastUpdateCheckAt && (
+                    <span>
+                      Last checked:{' '}
+                      <span className="font-mono">
+                        {formatDateTimeWithSettings(lastUpdateCheckAt, workshopSettings.general)}
+                      </span>
+                    </span>
+                  )}
+                  {latestVersionInfo && (
+                    <span>
+                      Latest server build:{' '}
+                      <span className="font-mono">
+                        v{latestVersionInfo.version} (
+                        {formatDateTimeWithSettings(latestVersionInfo.buildTimestamp, workshopSettings.general)})
+                      </span>
+                    </span>
+                  )}
+                </div>
               </div>
 
               {/* Device Info & Offline Queue Summary */}

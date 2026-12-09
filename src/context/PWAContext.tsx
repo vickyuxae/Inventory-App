@@ -8,6 +8,19 @@ export interface BeforeInstallPromptEvent extends Event {
 
 export type PlatformKind = 'windows' | 'android' | 'ios' | 'mac' | 'linux' | 'other';
 export type DeviceFormFactor = 'Phone' | 'Tablet' | 'Desktop';
+export type UpdateCheckStatus =
+  | 'idle'
+  | 'checking'
+  | 'up-to-date'
+  | 'available'
+  | 'updating'
+  | 'offline'
+  | 'error';
+
+export interface LatestVersionInfo {
+  version: string;
+  buildTimestamp: string;
+}
 
 export interface DeviceEnvironmentInfo {
   platform: PlatformKind;
@@ -30,18 +43,24 @@ interface PWAContextValue {
   device: DeviceEnvironmentInfo;
   appVersion: string;
   buildTimestamp: string;
+  latestVersionInfo: LatestVersionInfo | null;
   needRefresh: boolean;
   offlineReady: boolean;
   swReady: boolean;
   updateBannerDismissed: boolean;
   updateChecking: boolean;
+  isUpdating: boolean;
+  updateStatus: UpdateCheckStatus;
+  updateModalOpen: boolean;
   lastUpdateCheckAt: string | null;
   updateNotice: string | null;
   installGuideOpen: boolean;
   promptInstall: () => Promise<boolean>;
   openInstallGuide: () => void;
   closeInstallGuide: () => void;
-  checkForUpdates: () => Promise<void>;
+  openUpdateModal: () => void;
+  closeUpdateModal: () => void;
+  checkForUpdates: (options?: { openModal?: boolean; silent?: boolean }) => Promise<boolean>;
   applyUpdate: () => Promise<void>;
   dismissUpdateBanner: () => void;
   clearAppCache: () => Promise<{ clearedCount: number }>;
@@ -92,7 +111,7 @@ function detectDeviceEnvironment(): DeviceEnvironmentInfo {
     : 'other';
 
   const isEdge = /edg\/|edga\/|edgios\//.test(lower);
-  const isChrome = !isEdge && (/chrome|crios/.test(lower));
+  const isChrome = !isEdge && /chrome|crios/.test(lower);
   const isSafari = !isChrome && !isEdge && /safari/.test(lower);
   const isFirefox = /firefox|fxios/.test(lower);
 
@@ -155,6 +174,93 @@ function checkIsStandalone(): boolean {
   );
 }
 
+/**
+ * Waits briefly if a newly discovered service worker is still installing so
+ * checkForUpdates() doesn't prematurely report "up-to-date" before reg.waiting is ready.
+ */
+async function waitForServiceWorkerUpdate(reg: ServiceWorkerRegistration): Promise<boolean> {
+  if (reg.waiting) return true;
+
+  const trackWorker = (worker: ServiceWorker): Promise<boolean> =>
+    new Promise((resolve) => {
+      if (worker.state === 'installed') {
+        resolve(Boolean(reg.waiting || navigator.serviceWorker.controller));
+        return;
+      }
+      if (worker.state === 'redundant' || worker.state === 'activated') {
+        resolve(Boolean(reg.waiting));
+        return;
+      }
+
+      const timeoutId = window.setTimeout(() => {
+        worker.removeEventListener('statechange', onStateChange);
+        resolve(Boolean(reg.waiting));
+      }, 5000);
+
+      const onStateChange = () => {
+        if (worker.state === 'installed') {
+          window.clearTimeout(timeoutId);
+          worker.removeEventListener('statechange', onStateChange);
+          resolve(true);
+        } else if (worker.state === 'redundant' || worker.state === 'activated') {
+          window.clearTimeout(timeoutId);
+          worker.removeEventListener('statechange', onStateChange);
+          resolve(Boolean(reg.waiting));
+        }
+      };
+
+      worker.addEventListener('statechange', onStateChange);
+    });
+
+  if (reg.installing) {
+    return trackWorker(reg.installing);
+  }
+
+  return new Promise((resolve) => {
+    const fallbackId = window.setTimeout(() => {
+      reg.removeEventListener('updatefound', onUpdateFound);
+      resolve(Boolean(reg.waiting));
+    }, 800);
+
+    const onUpdateFound = () => {
+      window.clearTimeout(fallbackId);
+      reg.removeEventListener('updatefound', onUpdateFound);
+      if (reg.installing) {
+        void trackWorker(reg.installing).then(resolve);
+      } else {
+        resolve(Boolean(reg.waiting));
+      }
+    };
+
+    reg.addEventListener('updatefound', onUpdateFound);
+  });
+}
+
+async function fetchServerVersionManifest(): Promise<LatestVersionInfo | null> {
+  try {
+    const response = await fetch(`/version.json?t=${Date.now()}`, {
+      method: 'GET',
+      cache: 'no-store',
+      headers: {
+        'Cache-Control': 'no-cache',
+      },
+    });
+    if (!response.ok) return null;
+    const contentType = response.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) return null;
+    const data = (await response.json()) as Partial<LatestVersionInfo>;
+    if (typeof data.version !== 'string' || typeof data.buildTimestamp !== 'string') {
+      return null;
+    }
+    return {
+      version: data.version,
+      buildTimestamp: data.buildTimestamp,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export const PWAProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(() => {
     if (typeof window !== 'undefined' && window.__pwaDeferredPrompt) {
@@ -171,11 +277,21 @@ export const PWAProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [swReady, setSwReady] = useState(false);
   const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
   const [updateChecking, setUpdateChecking] = useState(false);
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [updateStatus, setUpdateStatus] = useState<UpdateCheckStatus>('idle');
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [lastUpdateCheckAt, setLastUpdateCheckAt] = useState<string | null>(null);
   const [updateNotice, setUpdateNotice] = useState<string | null>(null);
+  const [latestVersionInfo, setLatestVersionInfo] = useState<LatestVersionInfo | null>(null);
 
   const updateSwFnRef = useRef<((reloadPage?: boolean) => Promise<void>) | null>(null);
   const swRegistrationRef = useRef<ServiceWorkerRegistration | null>(null);
+  const lastCheckTimestampRef = useRef<number>(0);
+  const applyingUpdateRef = useRef<boolean>(false);
+  const needRefreshRef = useRef<boolean>(false);
+  const updateStatusRef = useRef<UpdateCheckStatus>('idle');
+  needRefreshRef.current = needRefresh;
+  updateStatusRef.current = updateStatus;
 
   const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '10.0.0';
   const buildTimestamp = typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '';
@@ -211,47 +327,6 @@ export const PWAProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
-  useEffect(() => {
-    let intervalId: number | undefined;
-    try {
-      const updateSW = registerSW({
-        immediate: true,
-        onNeedRefresh() {
-          setNeedRefresh(true);
-          setUpdateBannerDismissed(false);
-          setUpdateNotice('A new version of Furniture Workshop Inventory is ready to install.');
-        },
-        onOfflineReady() {
-          setOfflineReady(true);
-          setSwReady(true);
-        },
-        onRegisteredSW(_swUrl, registration) {
-          if (registration) {
-            swRegistrationRef.current = registration;
-            setSwReady(true);
-            intervalId = window.setInterval(() => {
-              if (navigator.onLine) {
-                void registration.update().catch(() => {});
-              }
-            }, 60 * 60 * 1000);
-          }
-        },
-        onRegisterError() {
-          setSwReady(false);
-        },
-      });
-      updateSwFnRef.current = updateSW;
-    } catch {
-      // Service worker unavailable in restricted contexts
-    }
-
-    return () => {
-      if (intervalId !== undefined) {
-        window.clearInterval(intervalId);
-      }
-    };
-  }, []);
-
   const promptInstall = useCallback(async (): Promise<boolean> => {
     if (!deferredPrompt || device.isIOS) {
       setInstallGuideOpen(true);
@@ -273,47 +348,212 @@ export const PWAProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [deferredPrompt, device.isIOS]);
 
-  const checkForUpdates = useCallback(async () => {
-    setUpdateChecking(true);
-    setUpdateNotice(null);
+  const checkForUpdates = useCallback(
+    async (options?: { openModal?: boolean; silent?: boolean }): Promise<boolean> => {
+      if (options?.openModal) {
+        setUpdateModalOpen(true);
+      }
+      if (applyingUpdateRef.current) {
+        return needRefreshRef.current;
+      }
+
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        if (!options?.silent) {
+          setUpdateStatus('offline');
+          setUpdateNotice('Unable to check for updates while offline. Reconnect to check for new versions.');
+        }
+        return false;
+      }
+
+      setUpdateChecking(true);
+      setUpdateStatus('checking');
+      if (!options?.silent) {
+        setUpdateNotice(null);
+      }
+
+      try {
+        const reg =
+          swRegistrationRef.current ||
+          (typeof navigator !== 'undefined' && 'serviceWorker' in navigator
+            ? await navigator.serviceWorker.getRegistration()
+            : undefined);
+
+        const [swUpdateReady, serverInfo] = await Promise.all([
+          (async () => {
+            if (!reg) return false;
+            swRegistrationRef.current = reg;
+            await reg.update().catch(() => undefined);
+            return waitForServiceWorkerUpdate(reg);
+          })(),
+          fetchServerVersionManifest(),
+        ]);
+
+        if (serverInfo) {
+          setLatestVersionInfo(serverInfo);
+        }
+
+        const nowIso = new Date().toISOString();
+        lastCheckTimestampRef.current = Date.now();
+        setLastUpdateCheckAt(nowIso);
+
+        const serverBuildChanged = Boolean(
+          serverInfo &&
+            ((buildTimestamp && serverInfo.buildTimestamp !== buildTimestamp) ||
+              (serverInfo.version && serverInfo.version !== appVersion))
+        );
+
+        const detected = Boolean(
+          swUpdateReady || reg?.waiting || serverBuildChanged || needRefreshRef.current
+        );
+
+        if (detected) {
+          setNeedRefresh(true);
+          setUpdateBannerDismissed(false);
+          setUpdateStatus('available');
+          const verLabel = serverInfo?.version ? `v${serverInfo.version}` : `v${appVersion}`;
+          setUpdateNotice(
+            `Update available (${verLabel}). Click Update Now to install safely without affecting local inventory.`
+          );
+          return true;
+        }
+
+        if (!options?.silent || updateStatusRef.current !== 'available') {
+          setUpdateStatus('up-to-date');
+          setUpdateNotice(
+            `You are running the latest version of Furniture Workshop Inventory (v${appVersion}).`
+          );
+        }
+        return false;
+      } catch {
+        if (!options?.silent) {
+          setUpdateStatus('error');
+          setUpdateNotice('Unable to reach the update server right now. Please try again.');
+        }
+        return false;
+      } finally {
+        setUpdateChecking(false);
+      }
+    },
+    [appVersion, buildTimestamp]
+  );
+
+  const checkForUpdatesRef = useRef(checkForUpdates);
+  checkForUpdatesRef.current = checkForUpdates;
+
+  useEffect(() => {
+    let intervalId: number | undefined;
+    try {
+      const updateSW = registerSW({
+        immediate: true,
+        onNeedRefresh() {
+          setNeedRefresh(true);
+          setUpdateBannerDismissed(false);
+          setUpdateStatus('available');
+          setUpdateNotice('A new version of Furniture Workshop Inventory is ready to install.');
+        },
+        onOfflineReady() {
+          setOfflineReady(true);
+          setSwReady(true);
+        },
+        onRegisteredSW(_swUrl, registration) {
+          if (registration) {
+            swRegistrationRef.current = registration;
+            setSwReady(true);
+            intervalId = window.setInterval(() => {
+              if (navigator.onLine) {
+                void checkForUpdatesRef.current({ silent: true });
+              }
+            }, 15 * 60 * 1000);
+          }
+        },
+        onRegisterError() {
+          setSwReady(false);
+        },
+      });
+      updateSwFnRef.current = updateSW;
+    } catch {
+      // Service worker unavailable in restricted contexts
+    }
+
+    const onVisibilityOrOnline = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (!navigator.onLine) return;
+      const elapsed = Date.now() - lastCheckTimestampRef.current;
+      if (elapsed > 5 * 60 * 1000) {
+        void checkForUpdatesRef.current({ silent: true });
+      }
+    };
+
+    window.addEventListener('online', onVisibilityOrOnline);
+    document.addEventListener('visibilitychange', onVisibilityOrOnline);
+
+    return () => {
+      if (intervalId !== undefined) {
+        window.clearInterval(intervalId);
+      }
+      window.removeEventListener('online', onVisibilityOrOnline);
+      document.removeEventListener('visibilitychange', onVisibilityOrOnline);
+    };
+  }, []);
+
+  const applyUpdate = useCallback(async () => {
+    if (applyingUpdateRef.current) return;
+    applyingUpdateRef.current = true;
+    setIsUpdating(true);
+    setUpdateStatus('updating');
+    setUpdateNotice('Installing update and refreshing safely...');
+
     try {
       const reg =
         swRegistrationRef.current ||
         (typeof navigator !== 'undefined' && 'serviceWorker' in navigator
-          ? await navigator.serviceWorker.getRegistration()
+          ? await navigator.serviceWorker.getRegistration().catch(() => undefined)
           : undefined);
 
-      if (reg) {
-        swRegistrationRef.current = reg;
-        await reg.update();
-        setLastUpdateCheckAt(new Date().toISOString());
-        if (reg.waiting) {
-          setNeedRefresh(true);
-          setUpdateBannerDismissed(false);
-          setUpdateNotice('Update available — click Update Now to refresh safely.');
-        } else {
-          setUpdateNotice('You are running the latest version of Furniture Workshop Inventory.');
-        }
-      } else {
-        setLastUpdateCheckAt(new Date().toISOString());
-        setUpdateNotice('Service worker registration is not active in this browser session.');
-      }
-    } catch {
-      setUpdateNotice('Unable to check for updates while offline.');
-    } finally {
-      setUpdateChecking(false);
-    }
-  }, []);
+      const waitingWorker = reg?.waiting;
 
-  const applyUpdate = useCallback(async () => {
-    if (updateSwFnRef.current) {
-      await updateSwFnRef.current(true);
-      return;
+      if (waitingWorker) {
+        await new Promise<void>((resolve) => {
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            navigator.serviceWorker?.removeEventListener('controllerchange', finish);
+            resolve();
+          };
+          navigator.serviceWorker?.addEventListener('controllerchange', finish);
+          window.setTimeout(finish, 1800);
+
+          if (updateSwFnRef.current) {
+            void updateSwFnRef.current(true).catch(() => {
+              waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+            });
+          } else {
+            waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+          }
+        });
+        window.location.reload();
+        return;
+      }
+
+      // If update was detected via /version.json or CDN without a waiting SW yet,
+      // clear cached UI assets (never localStorage inventory/offline queue) and reload fresh.
+      if (typeof window !== 'undefined' && 'caches' in window) {
+        const keys = await window.caches.keys();
+        await Promise.all(keys.map((key) => window.caches.delete(key)));
+      }
+      if (reg && navigator.onLine) {
+        await reg.update().catch(() => undefined);
+        const refreshedReg = await navigator.serviceWorker?.getRegistration().catch(() => undefined);
+        const postUpdateWaiting = refreshedReg?.waiting;
+        if (postUpdateWaiting) {
+          postUpdateWaiting.postMessage({ type: 'SKIP_WAITING' });
+        }
+      }
+      window.location.reload();
+    } catch {
+      window.location.reload();
     }
-    if (swRegistrationRef.current?.waiting) {
-      swRegistrationRef.current.waiting.postMessage({ type: 'SKIP_WAITING' });
-    }
-    window.location.reload();
   }, []);
 
   const clearAppCache = useCallback(async (): Promise<{ clearedCount: number }> => {
@@ -344,17 +584,23 @@ export const PWAProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       device,
       appVersion,
       buildTimestamp,
+      latestVersionInfo,
       needRefresh,
       offlineReady,
       swReady,
       updateBannerDismissed,
       updateChecking,
+      isUpdating,
+      updateStatus,
+      updateModalOpen,
       lastUpdateCheckAt,
       updateNotice,
       installGuideOpen,
       promptInstall,
       openInstallGuide: () => setInstallGuideOpen(true),
       closeInstallGuide: () => setInstallGuideOpen(false),
+      openUpdateModal: () => setUpdateModalOpen(true),
+      closeUpdateModal: () => setUpdateModalOpen(false),
       checkForUpdates,
       applyUpdate,
       dismissUpdateBanner: () => setUpdateBannerDismissed(true),
@@ -371,14 +617,18 @@ export const PWAProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       device,
       installGuideOpen,
       isInstalled,
+      isUpdating,
       lastUpdateCheckAt,
+      latestVersionInfo,
       needRefresh,
       offlineReady,
       promptInstall,
       swReady,
       updateBannerDismissed,
       updateChecking,
+      updateModalOpen,
       updateNotice,
+      updateStatus,
     ]
   );
 
