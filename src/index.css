@@ -66,21 +66,11 @@ textarea {
 
   .print-sheet-only {
     display: block !important;
-    width: 100%;
-    max-width: 100%;
   }
 
   .print-table-repeat {
-    width: 100% !important;
-    max-width: 100% !important;
+    width: 100%;
     border-collapse: collapse;
-    table-layout: auto;
-  }
-
-  .print-table-repeat th,
-  .print-table-repeat td {
-    overflow-wrap: anywhere;
-    word-break: break-word;
   }
 
   .print-table-repeat thead {

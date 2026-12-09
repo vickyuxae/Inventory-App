@@ -63,10 +63,6 @@ export interface PurchaseOrderPayload {
 
 type RgbTuple = [number, number, number];
 
-const A4_MARGIN_X = 10;
-const A4_MARGIN_TOP = 14;
-const A4_MARGIN_BOTTOM = 18;
-
 function hexToRgb(hex: string, fallback: RgbTuple): RgbTuple {
   const clean = (hex || '').trim().replace(/^#/, '');
   if (/^[0-9a-fA-F]{6}$/.test(clean)) {
@@ -139,11 +135,10 @@ function createBrandedDocument(
     orientation: options.orientation ?? 'portrait',
     unit: 'mm',
     format: 'a4',
-    compress: true,
   });
 
   const pageWidth = doc.internal.pageSize.getWidth();
-  const marginX = A4_MARGIN_X;
+  const marginX = 14;
   const usableWidth = pageWidth - marginX * 2;
   const headerBg = hexToRgb(pdfBranding.headerBackground, [28, 27, 25]);
   const headerFg = hexToRgb(pdfBranding.headerTextColor, [255, 255, 255]);
@@ -192,20 +187,20 @@ function createBrandedDocument(
   if (taxLine) detailLinesCount += 1;
 
   const baseHeaderHeight = isCentered
-    ? (showLogo ? logoH + 5 : 4) + 10 + detailLinesCount * 4 + 6
-    : Math.max(showLogo ? logoH + 10 : 20, 14 + detailLinesCount * 4 + 6);
-  const headerHeight = Math.max(24, baseHeaderHeight);
+    ? (showLogo ? logoH + 6 : 6) + 12 + detailLinesCount * 4.5 + 8
+    : Math.max(showLogo ? logoH + 12 : 24, 16 + detailLinesCount * 4.5 + 8);
+  const headerHeight = Math.max(28, baseHeaderHeight);
 
   doc.setFillColor(...headerBg);
   doc.rect(0, 0, pageWidth, headerHeight, 'F');
 
   doc.setFillColor(...accentRgb);
-  doc.rect(0, headerHeight, pageWidth, 1.0, 'F');
+  doc.rect(0, headerHeight, pageWidth, 1.2, 'F');
 
   doc.setTextColor(...headerFg);
 
   if (isCentered) {
-    let cursorY = 5.5;
+    let cursorY = 7;
     if (showLogo) {
       try {
         doc.addImage(
@@ -219,9 +214,9 @@ function createBrandedDocument(
       } catch {
         // Ignore broken image gracefully
       }
-      cursorY += logoH + 4.5;
+      cursorY += logoH + 5;
     } else {
-      cursorY += 4.5;
+      cursorY += 6;
     }
 
     doc.setFont('helvetica', 'bold');
@@ -230,33 +225,33 @@ function createBrandedDocument(
       align: 'center',
       maxWidth: usableWidth,
     });
-    cursorY += 4.8;
+    cursorY += 5.5;
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.2);
+    doc.setFontSize(8.5);
     if (profile.businessDisplayName && profile.businessDisplayName !== profile.workshopName) {
       doc.text(profile.businessDisplayName, pageWidth / 2, cursorY, {
         align: 'center',
         maxWidth: usableWidth,
       });
-      cursorY += 3.9;
+      cursorY += 4.2;
     }
     if (fullAddress) {
       doc.text(fullAddress, pageWidth / 2, cursorY, {
         align: 'center',
         maxWidth: usableWidth,
       });
-      cursorY += 3.9;
+      cursorY += 4.2;
     }
     if (contactLine) {
       doc.text(contactLine, pageWidth / 2, cursorY, {
         align: 'center',
         maxWidth: usableWidth,
       });
-      cursorY += 3.9;
+      cursorY += 4.2;
     }
     if (taxLine) {
-      doc.setFontSize(7.8);
+      doc.setFontSize(8);
       doc.text(taxLine, pageWidth / 2, cursorY, {
         align: 'center',
         maxWidth: usableWidth,
@@ -282,65 +277,65 @@ function createBrandedDocument(
       }
     }
 
-    let cursorY = 9.5;
+    let cursorY = 11;
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(namePt);
     doc.text(profile.workshopName || 'Workshop Name', textX, cursorY, {
       maxWidth: textMaxWidth,
     });
-    cursorY += 4.8;
+    cursorY += 5.5;
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.2);
+    doc.setFontSize(8.5);
     if (profile.businessDisplayName && profile.businessDisplayName !== profile.workshopName) {
       doc.text(profile.businessDisplayName, textX, cursorY, { maxWidth: textMaxWidth });
-      cursorY += 3.9;
+      cursorY += 4.2;
     }
     if (fullAddress) {
       doc.text(fullAddress, textX, cursorY, { maxWidth: textMaxWidth });
-      cursorY += 3.9;
+      cursorY += 4.2;
     }
     if (contactLine) {
       doc.text(contactLine, textX, cursorY, { maxWidth: textMaxWidth });
-      cursorY += 3.9;
+      cursorY += 4.2;
     }
     if (taxLine) {
-      doc.setFontSize(7.8);
+      doc.setFontSize(8);
       doc.text(taxLine, textX, cursorY, { maxWidth: textMaxWidth });
     }
   }
 
   drawWatermarkIfConfigured(doc, options.watermarkOverride ?? pdfBranding.watermarkText);
 
-  const titleBarY = headerHeight + 7;
+  const titleBarY = headerHeight + 9;
   doc.setTextColor(28, 27, 25);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13);
-  doc.text(options.reportTitle, marginX, titleBarY, { maxWidth: usableWidth - 52 });
+  doc.setFontSize(14);
+  doc.text(options.reportTitle, marginX, titleBarY, { maxWidth: usableWidth - 55 });
 
   doc.setTextColor(105, 100, 94);
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
+  doc.setFontSize(8.5);
   const generatedLabel = `Generated ${formatDateTimeWithSettings(new Date().toISOString(), general)}`;
   if (options.subtitle) {
-    doc.text(options.subtitle, marginX, titleBarY + 4.5, { maxWidth: usableWidth - 52 });
+    doc.text(options.subtitle, marginX, titleBarY + 5.5, { maxWidth: usableWidth - 55 });
   }
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.5);
+  doc.setFontSize(10);
   doc.setTextColor(...accentRgb);
   doc.text(options.documentNumber, pageWidth - marginX, titleBarY, { align: 'right' });
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.6);
+  doc.setFontSize(8);
   doc.setTextColor(115, 110, 104);
-  doc.text(generatedLabel, pageWidth - marginX, titleBarY + 4.5, { align: 'right' });
+  doc.text(generatedLabel, pageWidth - marginX, titleBarY + 5.5, { align: 'right' });
 
   doc.setDrawColor(226, 222, 216);
   doc.setLineWidth(0.25);
-  doc.line(marginX, titleBarY + 6.8, pageWidth - marginX, titleBarY + 6.8);
+  doc.line(marginX, titleBarY + 8, pageWidth - marginX, titleBarY + 8);
 
-  return { doc, contentStartY: titleBarY + 10.5 };
+  return { doc, contentStartY: titleBarY + 13 };
 }
 
 function finalizeDocumentWithSignaturesAndFooters(
@@ -359,20 +354,20 @@ function finalizeDocumentWithSignaturesAndFooters(
   const { profile, pdfBranding } = ctx.settings;
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
-  const marginX = A4_MARGIN_X;
+  const marginX = 14;
 
-  let sigY = Math.max(options.lastContentY + 7, pageHeight - 33);
-  if (options.lastContentY + 21 > pageHeight - 14) {
+  let sigY = Math.max(options.lastContentY + 10, pageHeight - 40);
+  if (options.lastContentY + 30 > pageHeight - 16) {
     doc.addPage();
     drawWatermarkIfConfigured(doc, options.watermarkOverride ?? pdfBranding.watermarkText);
-    sigY = 22;
+    sigY = 26;
   }
 
   const sigWidth = (pageWidth - marginX * 2 - 28) / 2;
   doc.setDrawColor(175, 170, 164);
   doc.setLineWidth(0.25);
-  doc.line(marginX, sigY + 7, marginX + sigWidth, sigY + 7);
-  doc.line(pageWidth - marginX - sigWidth, sigY + 7, pageWidth - marginX, sigY + 7);
+  doc.line(marginX, sigY + 10, marginX + sigWidth, sigY + 10);
+  doc.line(pageWidth - marginX - sigWidth, sigY + 10, pageWidth - marginX, sigY + 10);
 
   const prepName = options.preparedBy?.trim() || profile.contactPerson || 'Workshop Operator';
   const apprName = options.approvedBy?.trim() || profile.managerName || 'Workshop Manager';
@@ -380,25 +375,25 @@ function finalizeDocumentWithSignaturesAndFooters(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(115, 110, 104);
-  doc.text(pdfBranding.preparedByLabel || 'Prepared By', marginX, sigY + 11);
-  doc.text(pdfBranding.approvedByLabel || 'Approved By', pageWidth - marginX - sigWidth, sigY + 11);
+  doc.text(pdfBranding.preparedByLabel || 'Prepared By', marginX, sigY + 14);
+  doc.text(pdfBranding.approvedByLabel || 'Approved By', pageWidth - marginX - sigWidth, sigY + 14);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(40, 38, 35);
-  doc.text(prepName, marginX, sigY + 15);
-  doc.text(apprName, pageWidth - marginX - sigWidth, sigY + 15);
+  doc.text(prepName, marginX, sigY + 18.5);
+  doc.text(apprName, pageWidth - marginX - sigWidth, sigY + 18.5);
 
   const totalPages = doc.getNumberOfPages();
   for (let p = 1; p <= totalPages; p++) {
     doc.setPage(p);
-    const footerY = pageHeight - 8;
+    const footerY = pageHeight - 9;
     doc.setDrawColor(230, 226, 220);
     doc.setLineWidth(0.2);
-    doc.line(marginX, footerY - 3.5, pageWidth - marginX, footerY - 3.5);
+    doc.line(marginX, footerY - 4, pageWidth - marginX, footerY - 4);
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.6);
+    doc.setFontSize(8);
     doc.setTextColor(120, 115, 109);
     const footerCopy = pdfBranding.footerText || 'Official Workshop Record';
     doc.text(`${footerCopy}  ·  ${options.documentNumber}`, marginX, footerY, {
@@ -435,22 +430,22 @@ function drawSectionHeading(doc: jsPDF, y: number, title: string, accentHex: str
   const pageHeight = doc.internal.pageSize.getHeight();
   const pageWidth = doc.internal.pageSize.getWidth();
   let cursorY = y;
-  if (cursorY + 22 > pageHeight - A4_MARGIN_BOTTOM) {
+  if (cursorY + 26 > pageHeight - 18) {
     doc.addPage();
-    cursorY = 18;
+    cursorY = 20;
   }
   const accentRgb = hexToRgb(accentHex, [154, 91, 37]);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.2);
+  doc.setFontSize(10);
   doc.setTextColor(28, 27, 25);
-  doc.text(title, A4_MARGIN_X, cursorY);
+  doc.text(title, 14, cursorY);
   doc.setDrawColor(...accentRgb);
-  doc.setLineWidth(0.35);
-  doc.line(A4_MARGIN_X, cursorY + 1.5, A4_MARGIN_X + 22, cursorY + 1.5);
+  doc.setLineWidth(0.4);
+  doc.line(14, cursorY + 2, 40, cursorY + 2);
   doc.setDrawColor(232, 228, 222);
   doc.setLineWidth(0.2);
-  doc.line(A4_MARGIN_X + 22, cursorY + 1.5, pageWidth - A4_MARGIN_X, cursorY + 1.5);
-  return cursorY + 4.4;
+  doc.line(40, cursorY + 2, pageWidth - 14, cursorY + 2);
+  return cursorY + 5.5;
 }
 
 function drawKeyValueBox(
@@ -460,13 +455,13 @@ function drawKeyValueBox(
   _accentHex: string
 ): number {
   const pageWidth = doc.internal.pageSize.getWidth();
-  const marginX = A4_MARGIN_X;
+  const marginX = 14;
   const innerWidth = pageWidth - marginX * 2;
   const cols = rows.length >= 6 ? 3 : 2;
   const colW = innerWidth / cols;
   const rowCount = Math.ceil(rows.length / cols);
-  const rowHeight = 9.5;
-  const boxHeight = rowCount * rowHeight + 3.5;
+  const rowHeight = 11;
+  const boxHeight = rowCount * rowHeight + 4;
 
   doc.setFillColor(249, 248, 246);
   doc.setDrawColor(230, 226, 220);
@@ -476,21 +471,21 @@ function drawKeyValueBox(
   rows.forEach(([label, value], idx) => {
     const rowIdx = Math.floor(idx / cols);
     const colIdx = idx % cols;
-    const cellX = marginX + colIdx * colW + 3;
-    const cellY = startY + 4.4 + rowIdx * rowHeight;
+    const cellX = marginX + colIdx * colW + 3.5;
+    const cellY = startY + 5 + rowIdx * rowHeight;
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7);
+    doc.setFontSize(7.2);
     doc.setTextColor(115, 110, 104);
-    doc.text(label, cellX, cellY, { maxWidth: colW - 5.5 });
+    doc.text(label, cellX, cellY, { maxWidth: colW - 6 });
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.4);
+    doc.setFontSize(8.8);
     doc.setTextColor(28, 27, 25);
-    doc.text(value || '—', cellX, cellY + 3.8, { maxWidth: colW - 5.5 });
+    doc.text(value || '—', cellX, cellY + 4.2, { maxWidth: colW - 6 });
   });
 
-  return startY + boxHeight + 4.5;
+  return startY + boxHeight + 6;
 }
 
 function drawIncomingUsageChart(
@@ -501,17 +496,17 @@ function drawIncomingUsageChart(
 ): number {
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
-  const chartHeight = 52;
+  const chartHeight = 56;
   let cursorY = startY;
 
-  if (cursorY + chartHeight + 16 > pageHeight - A4_MARGIN_BOTTOM) {
+  if (cursorY + chartHeight + 18 > pageHeight - 20) {
     doc.addPage();
-    cursorY = 18;
+    cursorY = 20;
   }
 
   cursorY = drawSectionHeading(doc, cursorY, 'Incoming Stock vs Material Consumption Chart', accentHex);
 
-  const marginX = A4_MARGIN_X;
+  const marginX = 14;
   const boxW = pageWidth - marginX * 2;
   doc.setFillColor(250, 249, 247);
   doc.setDrawColor(230, 226, 220);
@@ -578,78 +573,12 @@ function drawIncomingUsageChart(
     doc.text(pt.date.slice(5), centerX, plotY + plotH + 4.5, { align: 'center' });
   });
 
-  return cursorY + chartHeight + 7;
+  return cursorY + chartHeight + 8;
 }
 
 function getLastTableY(doc: jsPDF, fallbackY: number): number {
   const internal = doc as unknown as { lastAutoTable?: { finalY?: number } };
   return internal.lastAutoTable?.finalY ?? fallbackY;
-}
-
-type AutoTableOptions = Parameters<typeof autoTable>[1];
-
-/**
- * Forces every AutoTable to fit strictly inside the A4 printable width (pageWidth - 2 * A4_MARGIN_X),
- * scales font size/padding proportionally to column count, wraps text cleanly, and prevents mid-row splits.
- */
-function runA4FitTable(
-  doc: jsPDF,
-  accentRgb: RgbTuple,
-  options: Omit<AutoTableOptions, 'tableWidth' | 'margin'> & {
-    fontSizeOverride?: number;
-    cellPaddingOverride?: number;
-  }
-): void {
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const usableWidth = pageWidth - A4_MARGIN_X * 2;
-  const headRow = Array.isArray(options.head) && Array.isArray(options.head[0]) ? options.head[0] : [];
-  const colCount = Math.max(1, headRow.length);
-
-  const defaultFontSize =
-    colCount >= 13 ? 5.8 : colCount >= 10 ? 6.4 : colCount >= 7 ? 7.2 : 7.8;
-  const defaultPadding =
-    colCount >= 13 ? 1.2 : colCount >= 10 ? 1.45 : colCount >= 7 ? 1.75 : 2.1;
-
-  const { fontSizeOverride, cellPaddingOverride, styles, headStyles, footStyles, alternateRowStyles, ...rest } =
-    options;
-
-  autoTable(doc, {
-    ...rest,
-    tableWidth: usableWidth,
-    showHead: options.showHead ?? 'everyPage',
-    rowPageBreak: options.rowPageBreak ?? 'avoid',
-    margin: {
-      top: A4_MARGIN_TOP,
-      left: A4_MARGIN_X,
-      right: A4_MARGIN_X,
-      bottom: A4_MARGIN_BOTTOM,
-    },
-    styles: {
-      fontSize: fontSizeOverride ?? defaultFontSize,
-      cellPadding: cellPaddingOverride ?? defaultPadding,
-      overflow: 'linebreak',
-      valign: 'middle',
-      lineColor: [232, 228, 222],
-      lineWidth: 0.15,
-      ...(styles ?? {}),
-    },
-    headStyles: {
-      fillColor: accentRgb,
-      textColor: [255, 255, 255],
-      fontStyle: 'bold',
-      ...(headStyles ?? {}),
-    },
-    footStyles: {
-      fillColor: [244, 241, 237],
-      textColor: [28, 27, 25],
-      fontStyle: 'bold',
-      ...(footStyles ?? {}),
-    },
-    alternateRowStyles: {
-      fillColor: [250, 249, 247],
-      ...(alternateRowStyles ?? {}),
-    },
-  });
 }
 
 // 0. Dashboard PDF Report (A4 Portrait)
@@ -722,8 +651,9 @@ export function generateDashboardPdf(
     `Low Stock & Out of Stock Items (${alertRows.length})`,
     ctx.settings.pdfBranding.accentColor
   );
-  runA4FitTable(doc, accentRgb, {
+  autoTable(doc, {
     startY: cursorY,
+    showHead: 'everyPage',
     head: [['Severity', 'Code', 'Material Name', 'Category', 'Available', 'Minimum']],
     body:
       alertRows.length > 0
@@ -733,8 +663,12 @@ export function generateDashboardPdf(
       4: { halign: 'right' },
       5: { halign: 'right' },
     },
+    styles: { fontSize: 7.8, cellPadding: 2.2, lineColor: [232, 228, 222], lineWidth: 0.15 },
+    headStyles: { fillColor: accentRgb, textColor: [255, 255, 255], fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [250, 249, 247] },
+    margin: { left: 14, right: 14 },
   });
-  cursorY = getLastTableY(doc, cursorY + 16) + 5;
+  cursorY = getLastTableY(doc, cursorY + 18) + 6;
 
   // Material Category Summary
   cursorY = drawSectionHeading(
@@ -743,8 +677,9 @@ export function generateDashboardPdf(
     'Material Category Summary',
     ctx.settings.pdfBranding.accentColor
   );
-  runA4FitTable(doc, accentRgb, {
+  autoTable(doc, {
     startY: cursorY,
+    showHead: 'everyPage',
     head: [['Category', 'Materials', 'Stock Quantity', 'Inventory Value']],
     body: data.categorySummaries.map((c) => [
       c.categoryName,
@@ -765,8 +700,13 @@ export function generateDashboardPdf(
       2: { halign: 'right' },
       3: { halign: 'right', fontStyle: 'bold' },
     },
+    styles: { fontSize: 8, cellPadding: 2.2, lineColor: [232, 228, 222], lineWidth: 0.15 },
+    headStyles: { fillColor: accentRgb, textColor: [255, 255, 255], fontStyle: 'bold' },
+    footStyles: { fillColor: [244, 241, 237], textColor: [28, 27, 25], fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [250, 249, 247] },
+    margin: { left: 14, right: 14 },
   });
-  cursorY = getLastTableY(doc, cursorY + 16) + 5;
+  cursorY = getLastTableY(doc, cursorY + 18) + 6;
 
   // Monthly Inventory Summary
   cursorY = drawSectionHeading(
@@ -775,8 +715,9 @@ export function generateDashboardPdf(
     'Monthly Inventory Summary',
     ctx.settings.pdfBranding.accentColor
   );
-  runA4FitTable(doc, accentRgb, {
+  autoTable(doc, {
     startY: cursorY,
+    showHead: 'everyPage',
     head: [['Month', 'Incoming Qty', 'Incoming Value', 'Usage Qty', 'Usage Value', 'Wastage Value']],
     body: data.monthlySummary.map((m) => [
       m.monthKey,
@@ -793,8 +734,12 @@ export function generateDashboardPdf(
       4: { halign: 'right' },
       5: { halign: 'right' },
     },
+    styles: { fontSize: 7.8, cellPadding: 2.2, lineColor: [232, 228, 222], lineWidth: 0.15 },
+    headStyles: { fillColor: accentRgb, textColor: [255, 255, 255], fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [250, 249, 247] },
+    margin: { left: 14, right: 14 },
   });
-  cursorY = getLastTableY(doc, cursorY + 16) + 5;
+  cursorY = getLastTableY(doc, cursorY + 18) + 6;
 
   // Recent Inventory Transactions
   cursorY = drawSectionHeading(
@@ -803,8 +748,9 @@ export function generateDashboardPdf(
     'Recent Inventory Transactions',
     ctx.settings.pdfBranding.accentColor
   );
-  runA4FitTable(doc, accentRgb, {
+  autoTable(doc, {
     startY: cursorY,
+    showHead: 'everyPage',
     head: [['Date', 'Doc Ref', 'Operation', 'Material', 'Delta', 'Value']],
     body:
       data.recentTransactions.length > 0
@@ -825,7 +771,10 @@ export function generateDashboardPdf(
       4: { halign: 'right' },
       5: { halign: 'right', fontStyle: 'bold' },
     },
-    fontSizeOverride: 7.4,
+    styles: { fontSize: 7.6, cellPadding: 2.2, lineColor: [232, 228, 222], lineWidth: 0.15 },
+    headStyles: { fillColor: accentRgb, textColor: [255, 255, 255], fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [250, 249, 247] },
+    margin: { left: 14, right: 14 },
   });
 
   return finalizeDocumentWithSignaturesAndFooters(doc, ctx, {
@@ -985,7 +934,7 @@ export function generateInventoryReportPdf(
   const invColumnStyles: Record<number, { halign?: 'right'; fontStyle?: 'bold'; cellWidth?: number }> = {};
   cols.forEach((k, idx) => {
     if (k === 'serial') {
-      invColumnStyles[idx] = { cellWidth: 7 };
+      invColumnStyles[idx] = { cellWidth: 9 };
     } else if (numericInvKeys.has(k)) {
       invColumnStyles[idx] =
         k === 'totalStockValue' ? { halign: 'right', fontStyle: 'bold' } : { halign: 'right' };
@@ -1001,11 +950,15 @@ export function generateInventoryReportPdf(
     }
     const entries = Array.from(groups.entries()).sort((a, b) => a[0].localeCompare(b[0]));
     if (entries.length === 0) {
-      runA4FitTable(doc, accentRgb, {
+      autoTable(doc, {
         startY: lastY,
+        showHead: 'everyPage',
         head: [cols.map((k) => labelMap.get(k) ?? k)],
         body: [['No matching materials found for selected filters', ...cols.slice(1).map(() => '')]],
         columnStyles: invColumnStyles,
+        styles: { fontSize: 7.5, cellPadding: 2.2, lineColor: [232, 228, 222], lineWidth: 0.15 },
+        headStyles: { fillColor: accentRgb, textColor: [255, 255, 255], fontStyle: 'bold' },
+        margin: { left: 14, right: 14 },
       });
       lastY = getLastTableY(doc, lastY + 20);
     } else {
@@ -1017,18 +970,24 @@ export function generateInventoryReportPdf(
           `${catName} (${groupRows.length} items · ${formatCurrencyWithSettings(groupTotalVal, general)})`,
           ctx.settings.pdfBranding.accentColor
         );
-        runA4FitTable(doc, accentRgb, {
+        autoTable(doc, {
           startY: lastY,
+          showHead: 'everyPage',
           head: [cols.map((k) => labelMap.get(k) ?? k)],
           body: groupRows.map((row) => cols.map((k) => renderInventoryCell(row, k, general))),
           columnStyles: invColumnStyles,
+          styles: { fontSize: 7.2, cellPadding: 2, lineColor: [232, 228, 222], lineWidth: 0.15 },
+          headStyles: { fillColor: accentRgb, textColor: [255, 255, 255], fontStyle: 'bold' },
+          alternateRowStyles: { fillColor: [250, 249, 247] },
+          margin: { left: 14, right: 14 },
         });
         lastY = getLastTableY(doc, lastY + 16) + 5;
       }
     }
   } else {
-    runA4FitTable(doc, accentRgb, {
+    autoTable(doc, {
       startY: lastY,
+      showHead: 'everyPage',
       head: [cols.map((k) => labelMap.get(k) ?? k)],
       body:
         rows.length > 0
@@ -1039,6 +998,11 @@ export function generateInventoryReportPdf(
           ? [cols.map((k, idx) => renderInventoryTotalCell(totals, k, idx, general))]
           : undefined,
       columnStyles: invColumnStyles,
+      styles: { fontSize: cols.length > 10 ? 6.8 : 7.8, cellPadding: 2, lineColor: [232, 228, 222], lineWidth: 0.15 },
+      headStyles: { fillColor: accentRgb, textColor: [255, 255, 255], fontStyle: 'bold' },
+      footStyles: { fillColor: [244, 241, 237], textColor: [28, 27, 25], fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: [250, 249, 247] },
+      margin: { left: 14, right: 14 },
     });
     lastY = getLastTableY(doc, lastY + 20);
   }
@@ -1090,8 +1054,9 @@ export function generateIndividualMaterialPdf(
 
   const matTx = ctx.transactions.filter((t) => t.materialId === material.id);
 
-  runA4FitTable(doc, accentRgb, {
+  autoTable(doc, {
     startY: afterBoxY,
+    showHead: 'everyPage',
     head: [['Date', 'Doc Ref', 'Operation', 'Reference / Job', 'Delta', 'Balance', 'Value']],
     body:
       matTx.length > 0
@@ -1110,6 +1075,10 @@ export function generateIndividualMaterialPdf(
       5: { halign: 'right' },
       6: { halign: 'right', fontStyle: 'bold' },
     },
+    styles: { fontSize: 8, cellPadding: 2.3, lineColor: [232, 228, 222], lineWidth: 0.15 },
+    headStyles: { fillColor: accentRgb, textColor: [255, 255, 255], fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [250, 249, 247] },
+    margin: { left: 14, right: 14 },
   });
 
   return finalizeDocumentWithSignaturesAndFooters(doc, ctx, {
@@ -1172,8 +1141,9 @@ function generateTransactionCollectionPdf(
     ctx.settings.pdfBranding.accentColor
   );
 
-  runA4FitTable(doc, accentRgb, {
+  autoTable(doc, {
     startY: afterBoxY,
+    showHead: 'everyPage',
     head: [
       [
         'Date',
@@ -1210,6 +1180,11 @@ function generateTransactionCollectionPdf(
       5: { halign: 'right' },
       6: { halign: 'right', fontStyle: 'bold' },
     },
+    styles: { fontSize: 8, cellPadding: 2.4, lineColor: [232, 228, 222], lineWidth: 0.15 },
+    headStyles: { fillColor: accentRgb, textColor: [255, 255, 255], fontStyle: 'bold' },
+    footStyles: { fillColor: [244, 241, 237], textColor: [28, 27, 25], fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [250, 249, 247] },
+    margin: { left: 14, right: 14 },
   });
 
   return finalizeDocumentWithSignaturesAndFooters(doc, ctx, {
@@ -1275,8 +1250,9 @@ export function generateIncomingRegisterPdf(
     ctx.settings.pdfBranding.accentColor
   );
 
-  runA4FitTable(doc, accentRgb, {
+  autoTable(doc, {
     startY: afterBoxY,
+    showHead: 'everyPage',
     head: [['Date', 'GRN / Doc Ref', 'PO / Delivery Ref', 'Supplier', 'Material Code', 'Material Name', 'Qty Received', 'Unit Cost', 'Total Value', 'Storage Bay', 'Received By']],
     body:
       options.transactions.length > 0
@@ -1307,6 +1283,11 @@ export function generateIncomingRegisterPdf(
       7: { halign: 'right' },
       8: { halign: 'right', fontStyle: 'bold' },
     },
+    styles: { fontSize: 7.4, cellPadding: 2.1, lineColor: [232, 228, 222], lineWidth: 0.15 },
+    headStyles: { fillColor: accentRgb, textColor: [255, 255, 255], fontStyle: 'bold' },
+    footStyles: { fillColor: [244, 241, 237], textColor: [28, 27, 25], fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [250, 249, 247] },
+    margin: { left: 14, right: 14 },
   });
 
   return finalizeDocumentWithSignaturesAndFooters(doc, ctx, {
@@ -1395,8 +1376,9 @@ export function generateUsageVoucherPdf(
     ctx.settings.pdfBranding.accentColor
   );
 
-  runA4FitTable(doc, accentRgb, {
+  autoTable(doc, {
     startY: afterBoxY,
+    showHead: 'everyPage',
     head: [
       isBatch
         ? [
@@ -1514,6 +1496,11 @@ export function generateUsageVoucherPdf(
           6: { halign: 'right' },
           7: { halign: 'right', fontStyle: 'bold' },
         },
+    styles: { fontSize: isBatch ? 6.5 : 8, cellPadding: isBatch ? 1.6 : 2.3, lineColor: [232, 228, 222], lineWidth: 0.15 },
+    headStyles: { fillColor: accentRgb, textColor: [255, 255, 255], fontStyle: 'bold' },
+    footStyles: { fillColor: [244, 241, 237], textColor: [28, 27, 25], fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [250, 249, 247] },
+    margin: { left: 14, right: 14 },
   });
 
   return finalizeDocumentWithSignaturesAndFooters(doc, ctx, {
@@ -1592,8 +1579,9 @@ export function generateUsageSummaryPdf(
     ctx.settings.pdfBranding.accentColor
   );
 
-  runA4FitTable(doc, accentRgb, {
+  autoTable(doc, {
     startY: afterBoxY,
+    showHead: 'everyPage',
     head: [['Material Code', 'Material Name', 'Unit', 'Vouchers', 'Issued Qty', 'Actually Used', 'Returned', 'Wastage', 'Total Consumption Cost']],
     body:
       matRows.length > 0
@@ -1633,6 +1621,11 @@ export function generateUsageSummaryPdf(
       7: { halign: 'right' },
       8: { halign: 'right', fontStyle: 'bold' },
     },
+    styles: { fontSize: 8, cellPadding: 2.3, lineColor: [232, 228, 222], lineWidth: 0.15 },
+    headStyles: { fillColor: accentRgb, textColor: [255, 255, 255], fontStyle: 'bold' },
+    footStyles: { fillColor: [244, 241, 237], textColor: [28, 27, 25], fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [250, 249, 247] },
+    margin: { left: 14, right: 14 },
   });
 
   return finalizeDocumentWithSignaturesAndFooters(doc, ctx, {
@@ -1736,8 +1729,9 @@ export function generatePurchaseOrderPdf(
     ctx.settings.pdfBranding.accentColor
   );
 
-  runA4FitTable(doc, accentRgb, {
+  autoTable(doc, {
     startY: afterBoxY,
+    showHead: 'everyPage',
     head: [
       showFulfillment && !isSupplierCopy
         ? ['#', 'Code', 'Description', 'Ordered', 'Received', 'Pending', 'Unit', 'Unit Price', 'Line Total']
@@ -1787,7 +1781,7 @@ export function generatePurchaseOrderPdf(
     columnStyles:
       showFulfillment && !isSupplierCopy
         ? {
-            0: { cellWidth: 7 },
+            0: { cellWidth: 8 },
             3: { halign: 'right' },
             4: { halign: 'right' },
             5: { halign: 'right' },
@@ -1795,29 +1789,27 @@ export function generatePurchaseOrderPdf(
             8: { halign: 'right', fontStyle: 'bold' },
           }
         : {
-            0: { cellWidth: 7 },
+            0: { cellWidth: 8 },
             3: { halign: 'right' },
             5: { halign: 'right' },
             6: { halign: 'right', fontStyle: 'bold' },
           },
-    fontSizeOverride: showFulfillment && !isSupplierCopy ? 7.2 : 7.8,
+    styles: { fontSize: 8.2, cellPadding: 2.5, lineColor: [232, 228, 222], lineWidth: 0.15 },
+    headStyles: { fillColor: accentRgb, textColor: [255, 255, 255], fontStyle: 'bold' },
+    footStyles: { fillColor: [244, 241, 237], textColor: [28, 27, 25], fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [250, 249, 247] },
+    margin: { left: 14, right: 14 },
   });
 
   let finalY = getLastTableY(doc, afterBoxY + 25);
   if (payload.notes?.trim() || isSupplierCopy) {
-    const pageHeight = doc.internal.pageSize.getHeight();
-    const usableWidth = doc.internal.pageSize.getWidth() - A4_MARGIN_X * 2;
-    if (finalY + 18 > pageHeight - A4_MARGIN_BOTTOM - 16) {
-      doc.addPage();
-      finalY = A4_MARGIN_TOP;
-    }
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.5);
     doc.setTextColor(60, 56, 52);
     doc.text(
       isSupplierCopy ? 'Supplier Fulfillment Instructions & Notes:' : 'Order Terms & Notes:',
-      A4_MARGIN_X,
-      finalY + 7
+      14,
+      finalY + 8
     );
     doc.setFont('helvetica', 'normal');
     const noteBody = [
@@ -1828,9 +1820,8 @@ export function generatePurchaseOrderPdf(
     ]
       .filter(Boolean)
       .join(' ');
-    const wrappedLines = doc.splitTextToSize(noteBody, usableWidth) as string[];
-    doc.text(wrappedLines, A4_MARGIN_X, finalY + 11.5);
-    finalY += 12 + wrappedLines.length * 4;
+    doc.text(noteBody, 14, finalY + 13, { maxWidth: 180 });
+    finalY += 20;
   }
 
   return finalizeDocumentWithSignaturesAndFooters(doc, ctx, {
@@ -1896,8 +1887,9 @@ export function generatePurchaseListPdf(
     ])
   );
 
-  runA4FitTable(doc, accentRgb, {
+  autoTable(doc, {
     startY: afterBoxY,
+    showHead: 'everyPage',
     head: [
       [
         'PO Number',
@@ -1942,6 +1934,11 @@ export function generatePurchaseListPdf(
       8: { halign: 'right' },
       9: { halign: 'right', fontStyle: 'bold' },
     },
+    styles: { fontSize: 7.4, cellPadding: 2, lineColor: [232, 228, 222], lineWidth: 0.15 },
+    headStyles: { fillColor: accentRgb, textColor: [255, 255, 255], fontStyle: 'bold' },
+    footStyles: { fillColor: [244, 241, 237], textColor: [28, 27, 25], fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [250, 249, 247] },
+    margin: { left: 14, right: 14 },
   });
 
   return finalizeDocumentWithSignaturesAndFooters(doc, ctx, {
@@ -1971,10 +1968,14 @@ export function generatePurchaseDetailsPdf(
   let cursorY = contentStartY;
 
   if (orders.length === 0) {
-    runA4FitTable(doc, accentRgb, {
+    autoTable(doc, {
       startY: cursorY,
+      showHead: 'everyPage',
       head: [['PO Number', 'Supplier', 'Items', 'Total Amount', 'Status']],
       body: [['—', 'No matching purchase orders found', '0', '—', '—']],
+      styles: { fontSize: 8.5, cellPadding: 2.5, lineColor: [232, 228, 222], lineWidth: 0.15 },
+      headStyles: { fillColor: accentRgb, textColor: [255, 255, 255], fontStyle: 'bold' },
+      margin: { left: 14, right: 14 },
     });
     cursorY = getLastTableY(doc, cursorY + 20);
   } else {
@@ -1985,8 +1986,9 @@ export function generatePurchaseDetailsPdf(
         `${po.poNumber} · ${po.supplierName} · ${po.status} (${formatDateWithSettings(po.orderDate, general)})`,
         ctx.settings.pdfBranding.accentColor
       );
-      runA4FitTable(doc, accentRgb, {
+      autoTable(doc, {
         startY: cursorY,
+        showHead: 'everyPage',
         head: [['Code', 'Material', 'Unit', 'Ordered', 'Received', 'Pending', 'Unit Price', 'Line Total']],
         body: po.items.map((item) => [
           item.materialCode,
@@ -2017,8 +2019,13 @@ export function generatePurchaseDetailsPdf(
           6: { halign: 'right' },
           7: { halign: 'right', fontStyle: 'bold' },
         },
+        styles: { fontSize: 7.5, cellPadding: 2, lineColor: [232, 228, 222], lineWidth: 0.15 },
+        headStyles: { fillColor: accentRgb, textColor: [255, 255, 255], fontStyle: 'bold' },
+        footStyles: { fillColor: [244, 241, 237], textColor: [28, 27, 25], fontStyle: 'bold' },
+        alternateRowStyles: { fillColor: [250, 249, 247] },
+        margin: { left: 14, right: 14 },
       });
-      cursorY = getLastTableY(doc, cursorY + 16) + 5;
+      cursorY = getLastTableY(doc, cursorY + 18) + 6;
     }
   }
 
@@ -2080,8 +2087,9 @@ export function generateSupplierStatementPdf(
     ctx.settings.pdfBranding.accentColor
   );
 
-  runA4FitTable(doc, accentRgb, {
+  autoTable(doc, {
     startY: afterBoxY,
+    showHead: 'everyPage',
     head: [['Date', 'Doc / TXN Ref', 'Type', 'Material', 'Qty', 'Unit Cost', 'Total']],
     body:
       supplierTxs.length > 0
@@ -2104,6 +2112,10 @@ export function generateSupplierStatementPdf(
       5: { halign: 'right' },
       6: { halign: 'right', fontStyle: 'bold' },
     },
+    styles: { fontSize: 8, cellPadding: 2.3, lineColor: [232, 228, 222], lineWidth: 0.15 },
+    headStyles: { fillColor: accentRgb, textColor: [255, 255, 255], fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [250, 249, 247] },
+    margin: { left: 14, right: 14 },
   });
 
   return finalizeDocumentWithSignaturesAndFooters(doc, ctx, {
@@ -2152,8 +2164,9 @@ export function generateDailyStockRegisterPdf(
     ctx.settings.pdfBranding.accentColor
   );
 
-  runA4FitTable(doc, accentRgb, {
+  autoTable(doc, {
     startY: afterBoxY,
+    showHead: 'everyPage',
     head: [['Doc Ref', 'Material', 'Operation', 'Opening', 'Change', 'Closing', 'Value', 'Operator']],
     body:
       dayTxs.length > 0
@@ -2178,6 +2191,10 @@ export function generateDailyStockRegisterPdf(
       5: { halign: 'right' },
       6: { halign: 'right', fontStyle: 'bold' },
     },
+    styles: { fontSize: 8, cellPadding: 2.3, lineColor: [232, 228, 222], lineWidth: 0.15 },
+    headStyles: { fillColor: accentRgb, textColor: [255, 255, 255], fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [250, 249, 247] },
+    margin: { left: 14, right: 14 },
   });
 
   return finalizeDocumentWithSignaturesAndFooters(doc, ctx, {
@@ -2235,8 +2252,9 @@ export function generateMonthlyInventoryReportPdf(
     ctx.settings.pdfBranding.accentColor
   );
 
-  runA4FitTable(doc, accentRgb, {
+  autoTable(doc, {
     startY: afterBoxY,
+    showHead: 'everyPage',
     head: [['Date', 'Doc Ref', 'Material', 'Operation', 'Reference', 'Qty Delta', 'Value']],
     body:
       monthTxs.length > 0
@@ -2258,6 +2276,10 @@ export function generateMonthlyInventoryReportPdf(
       5: { halign: 'right' },
       6: { halign: 'right', fontStyle: 'bold' },
     },
+    styles: { fontSize: 8, cellPadding: 2.3, lineColor: [232, 228, 222], lineWidth: 0.15 },
+    headStyles: { fillColor: accentRgb, textColor: [255, 255, 255], fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [250, 249, 247] },
+    margin: { left: 14, right: 14 },
   });
 
   return finalizeDocumentWithSignaturesAndFooters(doc, ctx, {
@@ -2348,8 +2370,9 @@ export function generateYearlyInventoryReportPdf(
     ctx.settings.pdfBranding.accentColor
   );
 
-  runA4FitTable(doc, accentRgb, {
+  autoTable(doc, {
     startY: afterBoxY,
+    showHead: 'everyPage',
     head: [['Month', 'Entries', 'Incoming Value', 'Usage Value', 'Returns Value', 'Wastage Cost']],
     body: monthlyRows,
     columnStyles: {
@@ -2359,7 +2382,10 @@ export function generateYearlyInventoryReportPdf(
       4: { halign: 'right' },
       5: { halign: 'right', fontStyle: 'bold' },
     },
-    fontSizeOverride: 8.2,
+    styles: { fontSize: 8.4, cellPadding: 2.5, lineColor: [232, 228, 222], lineWidth: 0.15 },
+    headStyles: { fillColor: accentRgb, textColor: [255, 255, 255], fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [250, 249, 247] },
+    margin: { left: 14, right: 14 },
   });
 
   return finalizeDocumentWithSignaturesAndFooters(doc, ctx, {
