@@ -442,6 +442,25 @@ export const PWAProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     let intervalId: number | undefined;
+    let startupTimeoutId: number | undefined;
+
+    const tryAutoReloadOnce = async (reloadKey: string) => {
+      try {
+        if (window.sessionStorage.getItem('pwa_auto_reloaded_key') === reloadKey) {
+          return false;
+        }
+        window.sessionStorage.setItem('pwa_auto_reloaded_key', reloadKey);
+      } catch {
+        // Ignore sessionStorage restriction
+      }
+      if ('caches' in window) {
+        const keys = await window.caches.keys().catch(() => []);
+        await Promise.all(keys.map((key) => window.caches.delete(key).catch(() => false)));
+      }
+      window.location.reload();
+      return true;
+    };
+
     try {
       const updateSW = registerSW({
         immediate: true,
@@ -451,6 +470,22 @@ export const PWAProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setUpdateStatus('available');
           setUpdateNotice('A new version of Furniture Workshop Inventory is ready to install.');
         },
+        onNeedReload() {
+          // Fires in autoUpdate mode once a newer SW activates via skipWaiting + clientsClaim.
+          // If the page just booted/reloaded, refresh immediately into the new bundle;
+          // otherwise surface the non-intrusive Update Ready banner so active forms aren't lost.
+          const justLoaded = typeof performance !== 'undefined' && performance.now() < 12000;
+          if (justLoaded) {
+            void tryAutoReloadOnce(`sw-${Date.now().toString().slice(0, -4)}`);
+          } else {
+            setNeedRefresh(true);
+            setUpdateBannerDismissed(false);
+            setUpdateStatus('available');
+            setUpdateNotice(
+              'A newer version has been downloaded in the background. Click Update Now to reload safely.'
+            );
+          }
+        },
         onOfflineReady() {
           setOfflineReady(true);
           setSwReady(true);
@@ -459,6 +494,9 @@ export const PWAProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (registration) {
             swRegistrationRef.current = registration;
             setSwReady(true);
+            if (navigator.onLine) {
+              void registration.update().catch(() => undefined);
+            }
             intervalId = window.setInterval(() => {
               if (navigator.onLine) {
                 void checkForUpdatesRef.current({ silent: true });
@@ -474,6 +512,18 @@ export const PWAProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch {
       // Service worker unavailable in restricted contexts
     }
+
+    // Check /version.json shortly after mount so stale HTTP/SW-cached loads self-heal immediately
+    startupTimeoutId = window.setTimeout(() => {
+      if (!navigator.onLine) return;
+      void (async () => {
+        const hasUpdate = await checkForUpdatesRef.current({ silent: true });
+        if (hasUpdate && typeof performance !== 'undefined' && performance.now() < 12000) {
+          const key = `boot-${buildTimestamp || appVersion}`;
+          await tryAutoReloadOnce(key);
+        }
+      })();
+    }, 600);
 
     const onVisibilityOrOnline = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
@@ -491,10 +541,13 @@ export const PWAProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (intervalId !== undefined) {
         window.clearInterval(intervalId);
       }
+      if (startupTimeoutId !== undefined) {
+        window.clearTimeout(startupTimeoutId);
+      }
       window.removeEventListener('online', onVisibilityOrOnline);
       document.removeEventListener('visibilitychange', onVisibilityOrOnline);
     };
-  }, []);
+  }, [appVersion, buildTimestamp]);
 
   const applyUpdate = useCallback(async () => {
     if (applyingUpdateRef.current) return;

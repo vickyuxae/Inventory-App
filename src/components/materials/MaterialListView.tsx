@@ -73,8 +73,7 @@ export const MaterialListView: React.FC<MaterialListViewProps> = ({
   const [sortBy, setSortBy] = useState<'updated' | 'name' | 'code' | 'stock' | 'value'>('updated');
   const [confirmAction, setConfirmAction] = useState<ConfirmActionState>(null);
 
-  // Phase 9: Multi-select, period filter, and column customization
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  // Phase 9: Period filter and column customization
   const [exportFilters, setExportFilters] = useState<ReportFilterState>(() =>
     createDefaultFilterState('all')
   );
@@ -160,35 +159,6 @@ export const MaterialListView: React.FC<MaterialListViewProps> = ({
     sortBy,
     categoryMap,
   ]);
-
-  const selectedMaterialsList = useMemo(
-    () => filteredMaterials.filter((m) => selectedIds.has(m.id)),
-    [filteredMaterials, selectedIds]
-  );
-
-  const allVisibleSelected =
-    filteredMaterials.length > 0 && filteredMaterials.every((m) => selectedIds.has(m.id));
-
-  const toggleSelectAllVisible = () => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (allVisibleSelected) {
-        filteredMaterials.forEach((m) => next.delete(m.id));
-      } else {
-        filteredMaterials.forEach((m) => next.add(m.id));
-      }
-      return next;
-    });
-  };
-
-  const toggleSelectOne = (id: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
 
   const toggleColumn = (key: InventoryExportColumnKey) => {
     setSelectedColumns((prev) => {
@@ -488,40 +458,9 @@ export const MaterialListView: React.FC<MaterialListViewProps> = ({
         }
         extraMenuItems={[
           {
-            id: 'selected-pdf',
-            label: `Selected Materials PDF (${selectedMaterialsList.length})`,
-            icon: 'pdf',
-            disabled: selectedMaterialsList.length === 0,
-            onClick: () =>
-              void runInventoryPdf(
-                selectedMaterialsList,
-                'selected',
-                false,
-                `Selected Materials Inventory (${selectedMaterialsList.length})`
-              ),
-          },
-          {
-            id: 'selected-print',
-            label: `Print Selected (${selectedMaterialsList.length})`,
-            icon: 'print',
-            disabled: selectedMaterialsList.length === 0,
-            onClick: () =>
-              void (async () => {
-                const docNum = await allocateDocumentNumber('material');
-                printReport(
-                  buildPrintableInventory(
-                    selectedMaterialsList,
-                    `Selected Materials Inventory (${selectedMaterialsList.length})`,
-                    `INV-SEL-${docNum}`
-                  )
-                );
-              })(),
-          },
-          {
             id: 'category-pdf',
             label: 'Category-Wise Inventory PDF',
             icon: 'pdf',
-            dividerBefore: true,
             onClick: () => void runInventoryPdf(filteredMaterials, 'category', false),
           },
           {
@@ -668,15 +607,6 @@ export const MaterialListView: React.FC<MaterialListViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-3 text-xs text-stone-500 dark:text-stone-400">
-            {selectedMaterialsList.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setSelectedIds(new Set())}
-                className="font-medium text-[#9A5B25] hover:underline cursor-pointer"
-              >
-                Clear {selectedMaterialsList.length} selected
-              </button>
-            )}
             <span className="tabular-nums">
               Showing <strong className="font-semibold text-stone-800 dark:text-stone-200">{filteredMaterials.length}</strong> of{' '}
               {materials.length} materials
@@ -720,15 +650,6 @@ export const MaterialListView: React.FC<MaterialListViewProps> = ({
               <table className="w-full border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-stone-200 bg-stone-50/70 text-xs font-medium text-stone-500 dark:border-stone-800 dark:bg-[#171614] dark:text-stone-400">
-                    <th className="w-10 px-3 py-3 text-center">
-                      <input
-                        type="checkbox"
-                        checked={allVisibleSelected}
-                        onChange={toggleSelectAllVisible}
-                        aria-label="Select all visible materials"
-                        className="h-4 w-4 rounded border-stone-300 accent-[#9A5B25] cursor-pointer"
-                      />
-                    </th>
                     <th className="px-4 py-3">Code / ID</th>
                     <th className="px-4 py-3">Material &amp; Specs</th>
                     <th className="px-4 py-3">Category</th>
@@ -745,24 +666,12 @@ export const MaterialListView: React.FC<MaterialListViewProps> = ({
                     const catName = categoryMap.get(material.categoryId)?.name ?? 'Uncategorized';
                     const unitCode = unitMap.get(material.unitId)?.code ?? '';
                     const health = getStockHealth(material);
-                    const isSelected = selectedIds.has(material.id);
 
                     return (
                       <tr
                         key={material.id}
-                        className={`group transition-colors hover:bg-stone-50/90 dark:hover:bg-[#23211E] ${
-                          isSelected ? 'bg-amber-50/40 dark:bg-amber-950/15' : ''
-                        }`}
+                        className="group transition-colors hover:bg-stone-50/90 dark:hover:bg-[#23211E]"
                       >
-                        <td className="px-3 py-3 text-center align-middle">
-                          <input
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={() => toggleSelectOne(material.id)}
-                            aria-label={`Select ${material.materialName}`}
-                            className="h-4 w-4 rounded border-stone-300 accent-[#9A5B25] cursor-pointer"
-                          />
-                        </td>
                         <td className="px-4 py-3 align-middle">
                           <button
                             type="button"
@@ -888,16 +797,11 @@ export const MaterialListView: React.FC<MaterialListViewProps> = ({
               const catName = categoryMap.get(material.categoryId)?.name ?? 'Uncategorized';
               const unitCode = unitMap.get(material.unitId)?.code ?? '';
               const health = getStockHealth(material);
-              const isSelected = selectedIds.has(material.id);
 
               return (
                 <article
                   key={material.id}
-                  className={`rounded-xl border bg-white p-4 dark:bg-[#1C1B19] ${
-                    isSelected
-                      ? 'border-[#9A5B25] dark:border-[#D48B4B]'
-                      : 'border-stone-200 dark:border-stone-800'
-                  }`}
+                  className="rounded-xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-[#1C1B19]"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <button
