@@ -70,7 +70,7 @@ export const MaterialListView: React.FC<MaterialListViewProps> = ({
   const [categoryFilter, setCategoryFilter] = useState<string>(initialCategoryFilter);
   const [statusFilter, setStatusFilter] = useState<'Active' | 'Archived' | 'All'>('Active');
   const [stockFilter, setStockFilter] = useState<'all' | 'in' | 'low' | 'out'>(initialStockFilter);
-  const [sortBy, setSortBy] = useState<'updated' | 'name' | 'code' | 'stock' | 'value'>('updated');
+  const [sortBy, setSortBy] = useState<'updated' | 'name' | 'code' | 'stock' | 'value' | 'category'>('updated');
   const [confirmAction, setConfirmAction] = useState<ConfirmActionState>(null);
 
   // Phase 9: Period filter and column customization
@@ -92,6 +92,10 @@ export const MaterialListView: React.FC<MaterialListViewProps> = ({
   }, [initialStockFilter]);
 
   const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
+  const categoryOrderMap = useMemo(
+    () => new Map(categories.map((c, idx) => [c.id, idx])),
+    [categories]
+  );
   const unitMap = useMemo(() => new Map(units.map((u) => [u.id, u])), [units]);
 
   const filteredMaterials = useMemo(() => {
@@ -141,6 +145,12 @@ export const MaterialListView: React.FC<MaterialListViewProps> = ({
         return true;
       })
       .sort((a, b) => {
+        if (sortBy === 'category') {
+          const orderA = categoryOrderMap.get(a.categoryId) ?? Number.MAX_SAFE_INTEGER;
+          const orderB = categoryOrderMap.get(b.categoryId) ?? Number.MAX_SAFE_INTEGER;
+          if (orderA !== orderB) return orderA - orderB;
+          return a.materialName.localeCompare(b.materialName);
+        }
         if (sortBy === 'name') return a.materialName.localeCompare(b.materialName);
         if (sortBy === 'code') return a.materialCode.localeCompare(b.materialCode);
         if (sortBy === 'stock') return b.currentStock - a.currentStock;
@@ -158,6 +168,7 @@ export const MaterialListView: React.FC<MaterialListViewProps> = ({
     searchQuery,
     sortBy,
     categoryMap,
+    categoryOrderMap,
   ]);
 
   const toggleColumn = (key: InventoryExportColumnKey) => {
@@ -573,11 +584,16 @@ export const MaterialListView: React.FC<MaterialListViewProps> = ({
           <div className="md:col-span-3 flex items-center gap-2">
             <select
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as 'updated' | 'name' | 'code' | 'stock' | 'value')}
+              onChange={(e) =>
+                setSortBy(
+                  e.target.value as 'updated' | 'name' | 'code' | 'stock' | 'value' | 'category'
+                )
+              }
               aria-label="Sort materials"
               className="min-h-[42px] sm:min-h-[38px] w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-base sm:text-sm text-stone-800 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
             >
               <option value="updated">Sort: Recently Updated</option>
+              <option value="category">Sort: Category Order</option>
               <option value="name">Sort: Name (A–Z)</option>
               <option value="code">Sort: Material Code</option>
               <option value="stock">Sort: Stock Quantity</option>
