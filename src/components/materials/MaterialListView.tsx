@@ -900,31 +900,22 @@ export const MaterialListView: React.FC<MaterialListViewProps> = ({
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-2.5 min-w-0">
-                      <input
-                        type="checkbox"
-                        checked={isSelected}
-                        onChange={() => toggleSelectOne(material.id)}
-                        aria-label={`Select ${material.materialName}`}
-                        className="mt-1 h-4 w-4 shrink-0 rounded border-stone-300 accent-[#9A5B25] cursor-pointer"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => onSelectMaterial(material.id)}
-                        className="min-w-0 text-left cursor-pointer"
-                      >
-                        <div className="flex items-center gap-2 text-xs text-stone-500 dark:text-stone-400">
-                          <span className="font-mono font-semibold text-[#9A5B25] dark:text-[#D48B4B]">
-                            {material.materialCode}
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span>{catName}</span>
-                        </div>
-                        <h3 className="mt-1 text-sm font-semibold text-stone-900 dark:text-stone-100">
-                          {material.materialName}
-                        </h3>
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onSelectMaterial(material.id)}
+                      className="min-w-0 flex-1 text-left cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2 text-xs text-stone-500 dark:text-stone-400">
+                        <span className="font-mono font-semibold text-[#9A5B25] dark:text-[#D48B4B]">
+                          {material.materialCode}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>{catName}</span>
+                      </div>
+                      <h3 className="mt-1 text-sm font-semibold text-stone-900 dark:text-stone-100">
+                        {material.materialName}
+                      </h3>
+                    </button>
                     <StockHealthIndicator health={health} />
                   </div>
 
