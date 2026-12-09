@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownLeft,
+  BellOff,
+  Check,
   ChevronDown,
   ClipboardCheck,
   Cloud,
@@ -16,6 +18,7 @@ import {
   Moon,
   MoreHorizontal,
   Package,
+  RefreshCw,
   RotateCcw,
   Ruler,
   Settings,
@@ -29,7 +32,8 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useInventory } from '../../context/InventoryContext';
 import { useSettings } from '../../context/SettingsContext';
-import { ActiveRoute } from '../../types/inventory';
+import { formatDateTime } from '../../services/storage';
+import { ActiveRoute, AutoSyncMode } from '../../types/inventory';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { InstallGuideModal } from '../pwa/InstallGuideModal';
 import { OfflineIndicator } from '../pwa/OfflineIndicator';
@@ -62,6 +66,11 @@ export const AppShell: React.FC<AppShellProps> = ({
     transactions,
     purchaseOrders,
     isOnline,
+    autoSyncPrefs,
+    updateAutoSyncPrefs,
+    backgroundSyncing,
+    backgroundSyncError,
+    lastSyncAt,
     syncStatus,
     syncError,
     syncNow,
@@ -76,17 +85,41 @@ export const AppShell: React.FC<AppShellProps> = ({
     settingsError,
     clearSettingsMessages,
   } = useSettings();
-  const activeCloudError = authError || syncError || settingsError;
+  const activeCloudError =
+    authError || (!autoSyncPrefs.quietMode ? syncError : null) || settingsError;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [syncPopoverOpen, setSyncPopoverOpen] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [deleteTargetSpec, setDeleteTargetSpec] = useState<NavigationDeleteSpec | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [navDeleteFeedback, setNavDeleteFeedback] = useState<{
     type: 'success' | 'info';
     message: string;
   } | null>(null);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
+  const syncPopoverRef = useRef<HTMLDivElement | null>(null);
+
+  const handleTopRightRefresh = async () => {
+    if (isRefreshing || syncStatus === 'syncing') return;
+    setIsRefreshing(true);
+    const minSpin = new Promise((resolve) => window.setTimeout(resolve, 450));
+    try {
+      if (isOnline && 'serviceWorker' in navigator) {
+        void navigator.serviceWorker
+          .getRegistration()
+          .then((reg) => reg?.update())
+          .catch(() => undefined);
+      }
+      if (user && isVerified && isOnline) {
+        await syncNow();
+      }
+    } finally {
+      await minSpin;
+      setIsRefreshing(false);
+    }
+  };
 
   useEffect(() => {
     if (!profileMenuOpen) return;
@@ -107,6 +140,26 @@ export const AppShell: React.FC<AppShellProps> = ({
       window.removeEventListener('keydown', onKey);
     };
   }, [profileMenuOpen]);
+
+  useEffect(() => {
+    if (!syncPopoverOpen) return;
+    const onOutside = (e: MouseEvent | TouchEvent) => {
+      if (syncPopoverRef.current && !syncPopoverRef.current.contains(e.target as Node)) {
+        setSyncPopoverOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSyncPopoverOpen(false);
+    };
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('touchstart', onOutside);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('touchstart', onOutside);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [syncPopoverOpen]);
 
   const activeCount = materials.filter((m) => m.status === 'Active').length;
 
@@ -608,15 +661,189 @@ export const AppShell: React.FC<AppShellProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => handleSelectNav('account')}
-              className="inline-flex h-9 items-center gap-2 rounded-lg border border-stone-200 bg-white px-2.5 sm:px-3 text-xs font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
-              title="Account & Cloud Sync"
-            >
-              <span className={`h-2 w-2 rounded-full ${syncDotClass}`} />
-              <span className="hidden sm:inline">{syncShortLabel}</span>
-            </button>
+            {/* Quick Auto-Sync Options Popover */}
+            <div ref={syncPopoverRef} className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setProfileMenuOpen(false);
+                  setSyncPopoverOpen((prev) => !prev);
+                }}
+                aria-expanded={syncPopoverOpen}
+                aria-haspopup="dialog"
+                className="inline-flex h-9 items-center gap-2 rounded-lg border border-stone-200 bg-white px-2.5 sm:px-3 text-xs font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
+                title="Auto-Sync Options & Cloud Status"
+              >
+                <span className={`h-2 w-2 rounded-full ${syncDotClass}`} />
+                <span className="hidden sm:inline">{syncShortLabel}</span>
+                {autoSyncPrefs.mode !== 'manual' && autoSyncPrefs.quietMode && (
+                  <BellOff className="hidden md:inline h-3 w-3 text-stone-400" aria-hidden="true" />
+                )}
+              </button>
+
+              {syncPopoverOpen && (
+                <div
+                  role="dialog"
+                  aria-label="Auto-Sync Options"
+                  className="fixed left-3 right-3 top-16 z-50 rounded-xl border border-stone-200 bg-white p-4 shadow-xl sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-80 dark:border-stone-700 dark:bg-[#1C1B19]"
+                >
+                  <div className="flex items-center justify-between gap-2 border-b border-stone-100 pb-2.5 dark:border-stone-800">
+                    <div className="flex items-center gap-2">
+                      <span className={`h-2 w-2 rounded-full ${syncDotClass}`} />
+                      <span className="text-xs font-semibold text-stone-900 dark:text-stone-100">
+                        Auto-Sync Options
+                      </span>
+                    </div>
+                    <span className="font-mono text-[11px] text-stone-500 dark:text-stone-400">
+                      {backgroundSyncing || syncStatus === 'syncing'
+                        ? 'Syncing quietly...'
+                        : syncShortLabel}
+                    </span>
+                  </div>
+
+                  {/* Mode Selector */}
+                  <div className="mt-3 space-y-1.5">
+                    <div className="text-[11px] font-medium text-stone-500 dark:text-stone-400">
+                      Sync Schedule
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          { id: 'realtime', label: 'Real-Time' },
+                          { id: 'interval', label: 'Interval' },
+                          { id: 'manual', label: 'Manual' },
+                        ] as Array<{ id: AutoSyncMode; label: string }>
+                      ).map((opt) => {
+                        const active = autoSyncPrefs.mode === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => updateAutoSyncPrefs({ mode: opt.id })}
+                            className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                              active
+                                ? 'border-[#9A5B25] bg-[#9A5B25]/10 text-[#9A5B25] dark:border-[#D48B4B] dark:bg-[#9A5B25]/20 dark:text-[#D48B4B]'
+                                : 'border-stone-200 text-stone-600 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-800'
+                            }`}
+                          >
+                            {active && <Check className="h-3 w-3 shrink-0" />}
+                            <span>{opt.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {autoSyncPrefs.mode === 'interval' && (
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <span className="text-[11px] text-stone-500 dark:text-stone-400">
+                          Every
+                        </span>
+                        <div className="flex items-center gap-1">
+                          {([30, 60, 300] as const).map((sec) => (
+                            <button
+                              key={sec}
+                              type="button"
+                              onClick={() => updateAutoSyncPrefs({ intervalSeconds: sec })}
+                              className={`rounded-md border px-2 py-1 text-[11px] font-mono cursor-pointer ${
+                                autoSyncPrefs.intervalSeconds === sec
+                                  ? 'border-[#9A5B25] bg-[#9A5B25] text-white'
+                                  : 'border-stone-200 text-stone-600 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-800'
+                              }`}
+                            >
+                              {sec < 60 ? `${sec}s` : `${sec / 60}m`}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Non-intrusive Behavior Toggles */}
+                  <div className="mt-3 space-y-2 border-t border-stone-100 pt-3 dark:border-stone-800">
+                    <label className="flex items-start justify-between gap-3 cursor-pointer">
+                      <div>
+                        <div className="text-xs font-medium text-stone-800 dark:text-stone-200">
+                          Silent / Do Not Disturb
+                        </div>
+                        <div className="text-[11px] text-stone-500 dark:text-stone-400">
+                          No popups, alerts, or toolbar flicker while working
+                        </div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={autoSyncPrefs.quietMode}
+                        onChange={(e) => updateAutoSyncPrefs({ quietMode: e.target.checked })}
+                        className="mt-0.5 h-4 w-4 shrink-0 rounded border-stone-300 accent-[#9A5B25]"
+                      />
+                    </label>
+
+                    <label className="flex items-start justify-between gap-3 cursor-pointer">
+                      <div>
+                        <div className="text-xs font-medium text-stone-800 dark:text-stone-200">
+                          Pause updates while typing
+                        </div>
+                        <div className="text-[11px] text-stone-500 dark:text-stone-400">
+                          Wait until forms &amp; dialogs close before applying updates
+                        </div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={autoSyncPrefs.deferRemoteUpdatesWhileEditing}
+                        onChange={(e) =>
+                          updateAutoSyncPrefs({
+                            deferRemoteUpdatesWhileEditing: e.target.checked,
+                          })
+                        }
+                        className="mt-0.5 h-4 w-4 shrink-0 rounded border-stone-300 accent-[#9A5B25]"
+                      />
+                    </label>
+                  </div>
+
+                  {backgroundSyncError && (
+                    <div className="mt-2.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+                      {backgroundSyncError}
+                    </div>
+                  )}
+
+                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-stone-100 pt-3 dark:border-stone-800">
+                    <span className="truncate text-[11px] text-stone-500 dark:text-stone-400">
+                      {lastSyncAt
+                        ? `Last: ${formatDateTime(lastSyncAt, workshopSettings)}`
+                        : pendingQueue.length > 0
+                        ? `${pendingQueue.length} queued`
+                        : 'Not synced yet'}
+                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {user && isVerified && isOnline && (
+                        <button
+                          type="button"
+                          disabled={syncStatus === 'syncing'}
+                          onClick={() => {
+                            void syncNow();
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
+                        >
+                          <RefreshCw
+                            className={`h-3 w-3 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`}
+                          />
+                          <span>Sync Now</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSyncPopoverOpen(false);
+                          handleSelectNav('account');
+                        }}
+                        className="rounded-lg bg-[#9A5B25] px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-[#824B1D] cursor-pointer"
+                      >
+                        Settings
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
 
             <div className="hidden sm:block">
               <PWAInstallButton variant="header" />
@@ -756,6 +983,29 @@ export const AppShell: React.FC<AppShellProps> = ({
                 </div>
               )}
             </div>
+
+            <button
+              type="button"
+              onClick={() => void handleTopRightRefresh()}
+              disabled={isRefreshing || syncStatus === 'syncing'}
+              aria-label="Refresh workshop data"
+              title={
+                user && isVerified && isOnline
+                  ? 'Refresh & sync cloud inventory'
+                  : 'Refresh workspace'
+              }
+              className="inline-flex h-9 w-9 sm:w-auto sm:px-2.5 items-center justify-center gap-1.5 rounded-lg border border-stone-200 bg-white text-xs font-medium text-stone-700 hover:bg-stone-50 hover:text-stone-900 disabled:opacity-60 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${
+                  isRefreshing || syncStatus === 'syncing'
+                    ? 'animate-spin text-[#9A5B25] dark:text-[#D48B4B]'
+                    : ''
+                }`}
+                aria-hidden="true"
+              />
+              <span className="hidden md:inline">Refresh</span>
+            </button>
           </div>
         </header>
 

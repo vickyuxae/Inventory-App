@@ -138,7 +138,7 @@ export function useNavigationDeleteSpec(
         navLabel: 'Daily Usage',
         deleteMenuLabel: 'Delete Usage Records',
         confirmTitle: 'Delete Daily Usage Records',
-        confirmMessage: `Delete all ${usageCount} daily usage log(s) from local storage and cloud sync? Current material stock balances will not be altered.`,
+        confirmMessage: `Delete all ${usageCount} daily usage log(s) from local storage and cloud sync? Deducted quantities will be added back to each material's available inventory.`,
         confirmLabel: 'Delete',
         itemCount: usageCount,
         hasAnyData: usageCount > 0,

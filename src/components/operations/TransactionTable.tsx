@@ -588,10 +588,23 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
       <ConfirmDialog
         isOpen={!!deleteTarget}
         tone="danger"
-        title="Delete Transaction Entry"
+        title={
+          deleteTarget?.type === 'usage'
+            ? 'Delete Usage Entry & Restore Stock'
+            : 'Delete Transaction Entry'
+        }
         message={
           deleteTarget
-            ? `Delete transaction ${deleteTarget.documentNumber || deleteTarget.id}? Current material stock balances will not be altered.`
+            ? deleteTarget.type === 'usage'
+              ? (() => {
+                  const mat = materialMap.get(deleteTarget.materialId);
+                  const uCode = mat ? unitMap.get(mat.unitId)?.code ?? '' : '';
+                  const restoredQty = Math.round(Math.abs(deleteTarget.stockDelta) * 10000) / 10000;
+                  return mat
+                    ? `Delete usage entry ${deleteTarget.documentNumber || deleteTarget.id}? ${formatNumber(restoredQty)}${uCode ? ` ${uCode}` : ''} will be added back to ${mat.materialName}'s available stock.`
+                    : `Delete usage entry ${deleteTarget.documentNumber || deleteTarget.id}?`;
+                })()
+              : `Delete transaction ${deleteTarget.documentNumber || deleteTarget.id}? Current material stock balances will not be altered.`
             : ''
         }
         confirmLabel="Delete"

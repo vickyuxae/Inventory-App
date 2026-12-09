@@ -1,5 +1,5 @@
-import React from 'react';
-import { AlertTriangle, CloudUpload, RefreshCw, WifiOff } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { AlertTriangle, CloudUpload, RefreshCw, WifiOff, X } from 'lucide-react';
 import { useInventory } from '../../context/InventoryContext';
 
 interface OfflineIndicatorProps {
@@ -7,12 +7,26 @@ interface OfflineIndicatorProps {
 }
 
 export const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({ onOpenSyncView }) => {
-  const { isOnline, pendingQueue, conflicts, syncStatus, syncNow } = useInventory();
+  const { isOnline, pendingQueue, conflicts, syncStatus, syncNow, autoSyncPrefs } = useInventory();
+  const [dismissedOffline, setDismissedOffline] = useState(false);
 
   const pendingCount = pendingQueue.filter((op) => op.status === 'pending').length;
   const conflictCount = conflicts.length;
 
-  if (isOnline && pendingCount === 0 && conflictCount === 0) {
+  useEffect(() => {
+    if (isOnline) {
+      setDismissedOffline(false);
+    }
+  }, [isOnline]);
+
+  // Never flash pending-sync popups while online in quiet auto-sync mode
+  if (isOnline && conflictCount === 0) {
+    if (pendingCount === 0 || (autoSyncPrefs.mode !== 'manual' && autoSyncPrefs.quietMode)) {
+      return null;
+    }
+  }
+
+  if (!isOnline && conflictCount === 0 && dismissedOffline) {
     return null;
   }
 
@@ -66,6 +80,16 @@ export const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({ onOpenSyncVi
             className="rounded-lg bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-white/25 cursor-pointer"
           >
             {conflictCount > 0 ? 'Resolve' : 'Details'}
+          </button>
+        )}
+        {!isOnline && conflictCount === 0 && (
+          <button
+            type="button"
+            onClick={() => setDismissedOffline(true)}
+            aria-label="Dismiss offline banner"
+            className="rounded-lg p-1 text-stone-300 hover:bg-white/15 hover:text-white cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" />
           </button>
         )}
       </div>

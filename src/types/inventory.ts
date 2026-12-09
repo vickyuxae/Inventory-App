@@ -276,6 +276,16 @@ export interface AppCloudSettings {
   lastSyncAt: string;
 }
 
+export type AutoSyncMode = 'realtime' | 'interval' | 'manual';
+
+export interface AutoSyncPreferences {
+  mode: AutoSyncMode;
+  intervalSeconds: 30 | 60 | 300;
+  quietMode: boolean;
+  syncOnReconnect: boolean;
+  deferRemoteUpdatesWhileEditing: boolean;
+}
+
 export type SyncStatusState =
   | 'disconnected'
   | 'unverified'

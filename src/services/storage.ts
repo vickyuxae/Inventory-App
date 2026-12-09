@@ -13,6 +13,7 @@ import {
 } from '../data/defaultSettings';
 import {
   ActivityLog,
+  AutoSyncPreferences,
   Category,
   DocumentCounterState,
   DocumentSeriesKey,
@@ -54,7 +55,16 @@ const KEYS = {
   LAST_BACKUP_AT: 'fwim_v1_last_backup_at',
   PURCHASE_ORDERS: 'fwim_v1_purchase_orders',
   DATA_CLEARED: 'fwim_v1_data_cleared',
+  AUTO_SYNC_PREFS: 'fwim_v1_auto_sync_prefs',
 } as const;
+
+export const DEFAULT_AUTO_SYNC_PREFS: AutoSyncPreferences = {
+  mode: 'realtime',
+  intervalSeconds: 60,
+  quietMode: true,
+  syncOnReconnect: true,
+  deferRemoteUpdatesWhileEditing: true,
+};
 
 function readJSON<T>(key: string, fallback: T): T {
   try {
@@ -165,6 +175,32 @@ export const inventoryStorage = {
   },
   savePendingQueue(queue: PendingSyncOperation[]): void {
     writeJSON(KEYS.PENDING_QUEUE, queue);
+  },
+
+  getAutoSyncPrefs(): AutoSyncPreferences {
+    if (typeof window === 'undefined') return DEFAULT_AUTO_SYNC_PREFS;
+    const stored = readJSONOptional<Partial<AutoSyncPreferences>>(KEYS.AUTO_SYNC_PREFS);
+    const mode =
+      stored?.mode === 'realtime' || stored?.mode === 'interval' || stored?.mode === 'manual'
+        ? stored.mode
+        : DEFAULT_AUTO_SYNC_PREFS.mode;
+    const intervalSeconds =
+      stored?.intervalSeconds === 30 ||
+      stored?.intervalSeconds === 60 ||
+      stored?.intervalSeconds === 300
+        ? stored.intervalSeconds
+        : DEFAULT_AUTO_SYNC_PREFS.intervalSeconds;
+    return {
+      mode,
+      intervalSeconds,
+      quietMode: stored?.quietMode !== false,
+      syncOnReconnect: stored?.syncOnReconnect !== false,
+      deferRemoteUpdatesWhileEditing: stored?.deferRemoteUpdatesWhileEditing !== false,
+    };
+  },
+  saveAutoSyncPrefs(prefs: AutoSyncPreferences): void {
+    if (typeof window === 'undefined') return;
+    writeJSON(KEYS.AUTO_SYNC_PREFS, prefs);
   },
 
   getLastSyncAt(): string | null {

@@ -11,6 +11,7 @@ import {
   ActivityActionType,
   ActivityEntityType,
   ActivityLog,
+  AutoSyncPreferences,
   Category,
   CloudBackupRecord,
   CreateTransactionInput,
@@ -45,6 +46,7 @@ import {
   createCloudBackup,
   deleteAllWorkshopDataCloud,
   deleteDocumentsByIdsCloud,
+  deleteTransactionFromCloud,
   executeAtomicCloudTransaction,
   fetchCloudSnapshot,
   flushPendingSyncQueue,
@@ -53,6 +55,7 @@ import {
   pushMaterialToCloud,
   restoreAllWorkshopDataCloud,
   restoreCloudBackup,
+  reverseCloudTransaction,
   subscribeCloudInventory,
   upsertCloudSettings,
 } from '../services/cloudSync';
@@ -167,6 +170,10 @@ interface InventoryContextValue {
   isOnline: boolean;
   autoSyncEnabled: boolean;
   setAutoSyncEnabled: (enabled: boolean) => void;
+  autoSyncPrefs: AutoSyncPreferences;
+  updateAutoSyncPrefs: (patch: Partial<AutoSyncPreferences>) => void;
+  backgroundSyncing: boolean;
+  backgroundSyncError: string | null;
   syncStatus: SyncStatusState;
   syncError: string | null;
   syncNotice: string | null;
@@ -265,7 +272,10 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
-  const [autoSyncEnabled, setAutoSyncEnabledState] = useState<boolean>(true);
+  const [autoSyncPrefs, setAutoSyncPrefsState] = useState<AutoSyncPreferences>(() =>
+    inventoryStorage.getAutoSyncPrefs()
+  );
+  const autoSyncEnabled = autoSyncPrefs.mode !== 'manual';
   const [pendingQueue, setPendingQueue] = useState<PendingSyncOperation[]>(() =>
     inventoryStorage.getPendingQueue()
   );
@@ -274,7 +284,9 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   );
   const [cloudBackups, setCloudBackups] = useState<CloudBackupRecord[]>([]);
   const [syncingNow, setSyncingNow] = useState(false);
+  const [backgroundSyncing, setBackgroundSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [backgroundSyncError, setBackgroundSyncError] = useState<string | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [migrationCandidate, setMigrationCandidate] = useState<MigrationCandidate | null>(null);
   const [migrationBusy, setMigrationBusy] = useState(false);
@@ -298,12 +310,31 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   activitiesRef.current = activities;
   const pendingQueueRef = useRef(pendingQueue);
   pendingQueueRef.current = pendingQueue;
+  const autoSyncPrefsRef = useRef(autoSyncPrefs);
+  autoSyncPrefsRef.current = autoSyncPrefs;
   const autoSyncRef = useRef(autoSyncEnabled);
   autoSyncRef.current = autoSyncEnabled;
+  const lastNonManualModeRef = useRef<'realtime' | 'interval'>(
+    autoSyncPrefs.mode === 'interval' ? 'interval' : 'realtime'
+  );
+  if (autoSyncPrefs.mode !== 'manual') {
+    lastNonManualModeRef.current = autoSyncPrefs.mode;
+  }
   const isOnlineRef = useRef(isOnline);
   isOnlineRef.current = isOnline;
   const flushingRef = useRef(false);
   const needsReflushRef = useRef(false);
+  const debounceFlushTimerRef = useRef<number | null>(null);
+  const lastSettingsWriteMsRef = useRef<number>(0);
+  const deferredCloudUpdatesRef = useRef<{
+    materials?: Material[];
+    categories?: Category[];
+    units?: UnitOfMeasurement[];
+    transactions?: StockTransaction[];
+    activities?: ActivityLog[];
+    purchaseOrders?: PurchaseOrder[];
+  }>({});
+  const [hasDeferredUpdates, setHasDeferredUpdates] = useState(false);
   const prevAuthUidRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -375,8 +406,83 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     inventoryStorage.savePurchaseOrders(orders);
   }, []);
 
+  const isUserActivelyEditing = useCallback((): boolean => {
+    if (typeof document === 'undefined') return false;
+    if (document.querySelector('[role="dialog"], [aria-modal="true"]')) {
+      return true;
+    }
+    const active = document.activeElement as HTMLElement | null;
+    if (!active) return false;
+    const tag = active.tagName;
+    return (
+      tag === 'INPUT' ||
+      tag === 'TEXTAREA' ||
+      tag === 'SELECT' ||
+      active.isContentEditable
+    );
+  }, []);
+
+  const flushDeferredUpdates = useCallback(() => {
+    const pending = deferredCloudUpdatesRef.current;
+    if (
+      !pending.materials &&
+      !pending.categories &&
+      !pending.units &&
+      !pending.transactions &&
+      !pending.activities &&
+      !pending.purchaseOrders
+    ) {
+      setHasDeferredUpdates(false);
+      return;
+    }
+
+    if (pending.materials) {
+      setMaterials(pending.materials);
+      inventoryStorage.saveMaterials(pending.materials);
+    }
+    if (pending.categories) {
+      setCategories(pending.categories);
+      inventoryStorage.saveCategories(pending.categories);
+    }
+    if (pending.units) {
+      setUnits(pending.units);
+      inventoryStorage.saveUnits(pending.units);
+    }
+    if (pending.transactions) {
+      setTransactions(pending.transactions);
+      inventoryStorage.saveTransactions(pending.transactions);
+    }
+    if (pending.activities) {
+      setActivities(pending.activities);
+      inventoryStorage.saveActivities(pending.activities);
+    }
+    if (pending.purchaseOrders) {
+      setPurchaseOrders(pending.purchaseOrders);
+      inventoryStorage.savePurchaseOrders(pending.purchaseOrders);
+    }
+
+    deferredCloudUpdatesRef.current = {};
+    setHasDeferredUpdates(false);
+  }, []);
+
+  useEffect(() => {
+    if (!hasDeferredUpdates) return;
+    const checkAndApply = () => {
+      if (!isUserActivelyEditing()) {
+        flushDeferredUpdates();
+      }
+    };
+    const timer = window.setInterval(checkAndApply, 1200);
+    window.addEventListener('focusout', checkAndApply, true);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focusout', checkAndApply, true);
+    };
+  }, [flushDeferredUpdates, hasDeferredUpdates, isUserActivelyEditing]);
+
   const flushQueueForUser = useCallback(
-    async (uid: string): Promise<boolean> => {
+    async (uid: string, options?: { silent?: boolean }): Promise<boolean> => {
+      const silent = Boolean(options?.silent);
       if (!isOnlineRef.current) return false;
       if (flushingRef.current) {
         needsReflushRef.current = true;
@@ -388,8 +494,13 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (userOps.length === 0) return true;
 
       flushingRef.current = true;
-      setSyncingNow(true);
-      setSyncError(null);
+      if (silent) {
+        setBackgroundSyncing(true);
+        setBackgroundSyncError(null);
+      } else {
+        setSyncingNow(true);
+        setSyncError(null);
+      }
       let hadError = false;
       try {
         const result = await flushPendingSyncQueue(uid, userOps);
@@ -406,34 +517,55 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const nowIso = new Date().toISOString();
         setLastSyncAt(nowIso);
         inventoryStorage.saveLastSyncAt(nowIso);
-        await upsertCloudSettings(uid, {
-          theme,
-          autoSyncEnabled: autoSyncRef.current,
-          lastSyncAt: nowIso,
-        });
+        const nowMs = Date.now();
+        if (!silent || nowMs - lastSettingsWriteMsRef.current >= 5 * 60 * 1000) {
+          lastSettingsWriteMsRef.current = nowMs;
+          await upsertCloudSettings(uid, {
+            theme,
+            autoSyncEnabled: autoSyncRef.current,
+            lastSyncAt: nowIso,
+          });
+        }
 
         if (result.conflictCount > 0) {
           hadError = true;
-          setSyncError(
-            `${result.conflictCount} offline change${
-              result.conflictCount === 1 ? '' : 's'
-            } conflicted with cloud records and require your review.`
-          );
-        } else if (result.duplicateCount > 0) {
-          setSyncNotice(
-            `Synchronized ${result.syncedCount} change(s); skipped ${result.duplicateCount} duplicate transaction(s).`
-          );
-        } else if (result.syncedCount > 0) {
-          setSyncNotice(`Synchronized ${result.syncedCount} queued change(s) to cloud.`);
+          const conflictMsg = `${result.conflictCount} offline change${
+            result.conflictCount === 1 ? '' : 's'
+          } conflicted with cloud records and require your review.`;
+          if (silent) {
+            setBackgroundSyncError(conflictMsg);
+          } else {
+            setSyncError(conflictMsg);
+          }
+        } else {
+          setBackgroundSyncError(null);
+          if (!silent) {
+            if (result.duplicateCount > 0) {
+              setSyncNotice(
+                `Synchronized ${result.syncedCount} change(s); skipped ${result.duplicateCount} duplicate transaction(s).`
+              );
+            } else if (result.syncedCount > 0) {
+              setSyncNotice(`Synchronized ${result.syncedCount} queued change(s) to cloud.`);
+            }
+          }
         }
         return !hadError;
       } catch (err) {
         hadError = true;
-        setSyncError(formatFirestoreErrorForUser(err));
+        const msg = formatFirestoreErrorForUser(err);
+        if (silent) {
+          setBackgroundSyncError(msg);
+        } else {
+          setSyncError(msg);
+        }
         return false;
       } finally {
         flushingRef.current = false;
-        setSyncingNow(false);
+        if (silent) {
+          setBackgroundSyncing(false);
+        } else {
+          setSyncingNow(false);
+        }
         const shouldReflush =
           !hadError &&
           needsReflushRef.current &&
@@ -443,7 +575,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           );
         needsReflushRef.current = false;
         if (shouldReflush) {
-          void flushQueueForUser(uid);
+          void flushQueueForUser(uid, { silent });
         }
       }
     },
@@ -461,12 +593,33 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         payload,
       };
       updatePendingQueue((prev) => [...prev, op]);
-      if (isOnlineRef.current && autoSyncRef.current && liveSyncReadyForUid === user.uid) {
-        void flushQueueForUser(user.uid);
+      const prefs = autoSyncPrefsRef.current;
+      if (
+        prefs.mode === 'realtime' &&
+        isOnlineRef.current &&
+        liveSyncReadyForUid === user.uid
+      ) {
+        if (debounceFlushTimerRef.current !== null) {
+          window.clearTimeout(debounceFlushTimerRef.current);
+        }
+        debounceFlushTimerRef.current = window.setTimeout(() => {
+          debounceFlushTimerRef.current = null;
+          if (isOnlineRef.current && autoSyncPrefsRef.current.mode === 'realtime') {
+            void flushQueueForUser(user.uid, { silent: autoSyncPrefsRef.current.quietMode });
+          }
+        }, 1200);
       }
     },
     [flushQueueForUser, isVerified, liveSyncReadyForUid, updatePendingQueue, user]
   );
+
+  useEffect(() => {
+    return () => {
+      if (debounceFlushTimerRef.current !== null) {
+        window.clearTimeout(debounceFlushTimerRef.current);
+      }
+    };
+  }, []);
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => {
@@ -483,19 +636,39 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
   }, [isVerified, user]);
 
-  const setAutoSyncEnabled = useCallback(
-    (enabled: boolean) => {
-      setAutoSyncEnabledState(enabled);
-      if (user && isVerified && isOnlineRef.current) {
-        void upsertCloudSettings(user.uid, {
-          theme,
-          autoSyncEnabled: enabled,
-        }).catch((err) => {
-          setSyncError(formatFirestoreErrorForUser(err));
-        });
-      }
+  const updateAutoSyncPrefs = useCallback(
+    (patch: Partial<AutoSyncPreferences>) => {
+      setAutoSyncPrefsState((prev) => {
+        const next: AutoSyncPreferences = { ...prev, ...patch };
+        inventoryStorage.saveAutoSyncPrefs(next);
+        autoSyncPrefsRef.current = next;
+        const nextEnabled = next.mode !== 'manual';
+        autoSyncRef.current = nextEnabled;
+        if (user && isVerified && isOnlineRef.current && nextEnabled !== (prev.mode !== 'manual')) {
+          lastSettingsWriteMsRef.current = Date.now();
+          void upsertCloudSettings(user.uid, {
+            theme,
+            autoSyncEnabled: nextEnabled,
+          }).catch((err) => {
+            if (next.quietMode) {
+              setBackgroundSyncError(formatFirestoreErrorForUser(err));
+            } else {
+              setSyncError(formatFirestoreErrorForUser(err));
+            }
+          });
+        }
+        return next;
+      });
     },
     [isVerified, theme, user]
+  );
+
+  const setAutoSyncEnabled = useCallback(
+    (enabled: boolean) => {
+      const nextMode = enabled ? lastNonManualModeRef.current : 'manual';
+      updateAutoSyncPrefs({ mode: nextMode });
+    },
+    [updateAutoSyncPrefs]
   );
 
   // Initialize cloud session & migration check when user signs in and is verified
@@ -511,17 +684,39 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (!isOnline) return;
 
     let cancelled = false;
+    const silentInit = autoSyncPrefsRef.current.quietMode;
 
     void (async () => {
-      setSyncingNow(true);
-      setSyncError(null);
+      if (silentInit) {
+        setBackgroundSyncing(true);
+        setBackgroundSyncError(null);
+      } else {
+        setSyncingNow(true);
+        setSyncError(null);
+      }
       try {
         const cloud = await fetchCloudSnapshot(user.uid);
         if (cancelled) return;
 
         setCloudBackups(cloud.backups);
         if (cloud.settings) {
-          setAutoSyncEnabledState(cloud.settings.autoSyncEnabled);
+          setAutoSyncPrefsState((prev) => {
+            if (!cloud.settings) return prev;
+            if (cloud.settings.autoSyncEnabled && prev.mode === 'manual') {
+              const next: AutoSyncPreferences = {
+                ...prev,
+                mode: lastNonManualModeRef.current,
+              };
+              inventoryStorage.saveAutoSyncPrefs(next);
+              return next;
+            }
+            if (!cloud.settings.autoSyncEnabled && prev.mode !== 'manual') {
+              const next: AutoSyncPreferences = { ...prev, mode: 'manual' };
+              inventoryStorage.saveAutoSyncPrefs(next);
+              return next;
+            }
+            return prev;
+          });
         }
 
         const migratedUids = inventoryStorage.getMigratedUids();
@@ -549,20 +744,27 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             hasPreMigrationBackup: Boolean(inventoryStorage.getPreMigrationBackup()),
           });
           setSyncingNow(false);
+          setBackgroundSyncing(false);
           return;
         }
 
-        await flushQueueForUser(user.uid);
+        await flushQueueForUser(user.uid, { silent: silentInit });
         if (!cancelled) {
           setLiveSyncReadyForUid(user.uid);
         }
       } catch (err) {
         if (!cancelled) {
-          setSyncError(formatFirestoreErrorForUser(err));
+          const msg = formatFirestoreErrorForUser(err);
+          if (silentInit) {
+            setBackgroundSyncError(msg);
+          } else {
+            setSyncError(msg);
+          }
         }
       } finally {
         if (!cancelled) {
           setSyncingNow(false);
+          setBackgroundSyncing(false);
         }
       }
     })();
@@ -572,9 +774,15 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     };
   }, [authReady, flushQueueForUser, isConfigured, isOnline, isVerified, user]);
 
-  // Attach real-time Firestore listeners for multi-device synchronization
+  // Attach real-time Firestore listeners for multi-device synchronization (paused in manual mode)
   useEffect(() => {
-    if (!user || !isVerified || liveSyncReadyForUid !== user.uid || !isOnline) {
+    if (
+      !user ||
+      !isVerified ||
+      liveSyncReadyForUid !== user.uid ||
+      !isOnline ||
+      autoSyncPrefs.mode === 'manual'
+    ) {
       return;
     }
 
@@ -582,11 +790,26 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const hasPendingOfflineWrites = () =>
       pendingQueueRef.current.some((op) => op.ownerId === uid && op.status === 'pending');
 
+    const applyOrDefer = <K extends keyof typeof deferredCloudUpdatesRef.current>(
+      key: K,
+      nextItems: NonNullable<(typeof deferredCloudUpdatesRef.current)[K]>,
+      applyNow: () => void
+    ) => {
+      if (autoSyncPrefsRef.current.deferRemoteUpdatesWhileEditing && isUserActivelyEditing()) {
+        deferredCloudUpdatesRef.current[key] = nextItems;
+        setHasDeferredUpdates(true);
+        return;
+      }
+      applyNow();
+    };
+
     const unsub = subscribeCloudInventory(uid, {
       onMaterials: (items) => {
         if (hasPendingOfflineWrites()) return;
-        setMaterials(items);
-        inventoryStorage.saveMaterials(items);
+        applyOrDefer('materials', items, () => {
+          setMaterials(items);
+          inventoryStorage.saveMaterials(items);
+        });
       },
       onCategories: (items) => {
         if (hasPendingOfflineWrites()) return;
@@ -594,37 +817,46 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           items.length > 0 || inventoryStorage.isCategoriesExplicitlyEmpty()
             ? items
             : DEFAULT_CATEGORIES;
-        setCategories(next);
-        inventoryStorage.saveCategories(next);
+        applyOrDefer('categories', next, () => {
+          setCategories(next);
+          inventoryStorage.saveCategories(next);
+        });
       },
       onUnits: (items) => {
         if (hasPendingOfflineWrites()) return;
         const next =
           items.length > 0 || inventoryStorage.isUnitsExplicitlyEmpty() ? items : DEFAULT_UNITS;
-        setUnits(next);
-        inventoryStorage.saveUnits(next);
+        applyOrDefer('units', next, () => {
+          setUnits(next);
+          inventoryStorage.saveUnits(next);
+        });
       },
       onTransactions: (items) => {
         if (hasPendingOfflineWrites()) return;
-        setTransactions(items);
-        inventoryStorage.saveTransactions(items);
+        applyOrDefer('transactions', items, () => {
+          setTransactions(items);
+          inventoryStorage.saveTransactions(items);
+        });
       },
       onActivities: (items) => {
         if (hasPendingOfflineWrites()) return;
-        setActivities(items);
-        inventoryStorage.saveActivities(items);
+        applyOrDefer('activities', items, () => {
+          setActivities(items);
+          inventoryStorage.saveActivities(items);
+        });
       },
       onPurchaseOrders: (items) => {
         if (hasPendingOfflineWrites()) return;
-        setPurchaseOrders(items);
-        inventoryStorage.savePurchaseOrders(items);
+        applyOrDefer('purchaseOrders', items, () => {
+          setPurchaseOrders(items);
+          inventoryStorage.savePurchaseOrders(items);
+        });
       },
       onBackups: (items) => {
         setCloudBackups(items);
       },
       onSettings: (settings) => {
         if (settings) {
-          setAutoSyncEnabledState(settings.autoSyncEnabled);
           if (settings.lastSyncAt) {
             setLastSyncAt(settings.lastSyncAt);
             inventoryStorage.saveLastSyncAt(settings.lastSyncAt);
@@ -632,7 +864,12 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
       },
       onError: (err) => {
-        setSyncError(formatFirestoreErrorForUser(err));
+        const msg = formatFirestoreErrorForUser(err);
+        if (autoSyncPrefsRef.current.quietMode) {
+          setBackgroundSyncError(msg);
+        } else {
+          setSyncError(msg);
+        }
       },
     });
 
@@ -641,25 +878,81 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     inventoryStorage.saveLastSyncAt(nowIso);
 
     return unsub;
-  }, [isOnline, isVerified, liveSyncReadyForUid, user]);
+  }, [autoSyncPrefs.mode, isOnline, isUserActivelyEditing, isVerified, liveSyncReadyForUid, user]);
 
-  // Auto-flush offline queue when connection returns
+  // Scheduled interval & tab-switch background flush
+  useEffect(() => {
+    if (
+      !isOnline ||
+      !user ||
+      !isVerified ||
+      liveSyncReadyForUid !== user.uid ||
+      autoSyncPrefs.mode === 'manual'
+    ) {
+      return;
+    }
+
+    const runScheduledFlush = () => {
+      const pendingCount = pendingQueueRef.current.filter(
+        (op) => (op.ownerId === user.uid || op.ownerId === 'local') && op.status === 'pending'
+      ).length;
+      if (pendingCount > 0) {
+        void flushQueueForUser(user.uid, { silent: autoSyncPrefsRef.current.quietMode });
+      }
+    };
+
+    const intervalMs =
+      autoSyncPrefs.mode === 'interval' ? autoSyncPrefs.intervalSeconds * 1000 : 30000;
+    const timer = window.setInterval(runScheduledFlush, intervalMs);
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        runScheduledFlush();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [
+    autoSyncPrefs.intervalSeconds,
+    autoSyncPrefs.mode,
+    flushQueueForUser,
+    isOnline,
+    isVerified,
+    liveSyncReadyForUid,
+    user,
+  ]);
+
+  // Auto-flush offline queue when connection returns (respecting syncOnReconnect & quietMode)
   useEffect(() => {
     if (
       isOnline &&
       user &&
       isVerified &&
       liveSyncReadyForUid === user.uid &&
-      autoSyncEnabled
+      autoSyncPrefs.mode !== 'manual' &&
+      autoSyncPrefs.syncOnReconnect
     ) {
       const pendingCount = pendingQueueRef.current.filter(
-        (op) => op.ownerId === user.uid && op.status === 'pending'
+        (op) => (op.ownerId === user.uid || op.ownerId === 'local') && op.status === 'pending'
       ).length;
       if (pendingCount > 0) {
-        void flushQueueForUser(user.uid);
+        void flushQueueForUser(user.uid, { silent: autoSyncPrefs.quietMode });
       }
     }
-  }, [autoSyncEnabled, flushQueueForUser, isOnline, isVerified, liveSyncReadyForUid, user]);
+  }, [
+    autoSyncPrefs.mode,
+    autoSyncPrefs.quietMode,
+    autoSyncPrefs.syncOnReconnect,
+    flushQueueForUser,
+    isOnline,
+    isVerified,
+    liveSyncReadyForUid,
+    user,
+  ]);
 
   const recordActivity = useCallback(
     (
@@ -1151,20 +1444,99 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setTransactions(nextTransactions);
       transactionsRef.current = nextTransactions;
       inventoryStorage.saveTransactions(nextTransactions);
-      enqueueSyncOperation({ kind: 'delete_transaction', transactionId });
 
-      if (existing) {
-        const mat = materialsRef.current.find((m) => m.id === existing.materialId);
+      if (!existing) {
+        enqueueSyncOperation({ kind: 'delete_transaction', transactionId });
+        return;
+      }
+
+      const matchedMat = materialsRef.current.find((m) => m.id === existing.materialId);
+      const hasUnflushedInsert =
+        !flushingRef.current &&
+        pendingQueueRef.current.some(
+          (op) =>
+            op.payload.kind === 'record_transaction' &&
+            op.payload.transaction.id === existing.id
+        );
+
+      if (existing.type === 'usage' && matchedMat) {
+        const nowIso = new Date().toISOString();
+        const rawRestored = Math.round((matchedMat.currentStock - existing.stockDelta) * 10000) / 10000;
+        const nextStock = workshopSettings.inventoryPrefs.allowNegativeStock
+          ? rawRestored
+          : Math.max(0, rawRestored);
+
+        const updatedMaterial: Material = {
+          ...matchedMat,
+          currentStock: nextStock,
+          updatedAt: nowIso,
+        };
+        const nextMaterials = materialsRef.current.map((m) =>
+          m.id === updatedMaterial.id ? updatedMaterial : m
+        );
+        setMaterials(nextMaterials);
+        materialsRef.current = nextMaterials;
+        inventoryStorage.saveMaterials(nextMaterials);
+
+        if (hasUnflushedInsert) {
+          updatePendingQueue((prev) =>
+            prev.filter(
+              (op) =>
+                !(
+                  op.payload.kind === 'record_transaction' &&
+                  op.payload.transaction.id === existing.id
+                )
+            )
+          );
+        } else {
+          enqueueSyncOperation({
+            kind: 'reverse_transaction',
+            transactionId: existing.id,
+            materialId: updatedMaterial.id,
+            revertedFromStock: existing.newStock,
+          });
+        }
+
+        const unitCode = unitsRef.current.find((u) => u.id === updatedMaterial.unitId)?.code ?? 'Units';
+        const restoredQty = Math.round(Math.abs(existing.stockDelta) * 10000) / 10000;
         recordActivity(
           'transaction',
           existing.id,
-          mat ? `${mat.materialCode} · ${mat.materialName}` : existing.materialId,
+          `${updatedMaterial.materialCode} · ${updatedMaterial.materialName}`,
           'deleted',
-          `Removed ${TRANSACTION_LABELS[existing.type]} log (${existing.documentNumber || existing.id})`
+          `Deleted ${TRANSACTION_LABELS[existing.type]} log (${existing.documentNumber || existing.id}); added ${restoredQty} ${unitCode} back to stock (${matchedMat.currentStock} → ${updatedMaterial.currentStock} ${unitCode})`
         );
+        return;
       }
+
+      if (hasUnflushedInsert) {
+        updatePendingQueue((prev) =>
+          prev.filter(
+            (op) =>
+              !(
+                op.payload.kind === 'record_transaction' &&
+                op.payload.transaction.id === existing.id
+              )
+          )
+        );
+      } else {
+        enqueueSyncOperation({ kind: 'delete_transaction', transactionId });
+      }
+
+      recordActivity(
+        'transaction',
+        existing.id,
+        matchedMat ? `${matchedMat.materialCode} · ${matchedMat.materialName}` : existing.materialId,
+        'deleted',
+        `Removed ${TRANSACTION_LABELS[existing.type]} log (${existing.documentNumber || existing.id})`
+      );
     },
-    [enqueueSyncOperation, recordActivity]
+    [
+      enqueueSyncOperation,
+      recordActivity,
+      updatePendingQueue,
+      workshopSettings.inventoryPrefs.allowNegativeStock,
+    ]
   );
 
   const computeOrderTotals = (items: PurchaseOrderItem[]) => {
@@ -2339,8 +2711,36 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
         const ids = matching.map((t) => t.id);
         const idSet = new Set(ids);
+        const unpushedInsertIds = !flushingRef.current
+          ? new Set(
+              pendingQueueRef.current
+                .filter(
+                  (op) =>
+                    op.payload.kind === 'record_transaction' &&
+                    idSet.has(op.payload.transaction.id)
+                )
+                .map((op) =>
+                  op.payload.kind === 'record_transaction' ? op.payload.transaction.id : ''
+                )
+            )
+          : new Set<string>();
+
         if (cloudReady && user) {
-          await deleteDocumentsByIdsCloud(user.uid, 'transactions', ids);
+          if (target === 'usage') {
+            for (const tx of matching) {
+              if (unpushedInsertIds.has(tx.id)) continue;
+              const rev = await reverseCloudTransaction(user.uid, {
+                transactionId: tx.id,
+                materialId: tx.materialId,
+              });
+              if (!rev.ok) {
+                await deleteTransactionFromCloud(user.uid, tx.id);
+              }
+            }
+          } else {
+            await deleteDocumentsByIdsCloud(user.uid, 'transactions', ids);
+          }
+
           updatePendingQueue((prev) =>
             prev.filter((op) => {
               if (op.payload.kind === 'record_transaction') {
@@ -2356,8 +2756,62 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             })
           );
         } else {
-          for (const id of ids) {
-            enqueueSyncOperation({ kind: 'delete_transaction', transactionId: id });
+          if (unpushedInsertIds.size > 0) {
+            updatePendingQueue((prev) =>
+              prev.filter(
+                (op) =>
+                  !(
+                    op.payload.kind === 'record_transaction' &&
+                    unpushedInsertIds.has(op.payload.transaction.id)
+                  )
+              )
+            );
+          }
+          for (const tx of matching) {
+            if (unpushedInsertIds.has(tx.id)) continue;
+            if (
+              target === 'usage' &&
+              materialsRef.current.some((m) => m.id === tx.materialId)
+            ) {
+              enqueueSyncOperation({
+                kind: 'reverse_transaction',
+                transactionId: tx.id,
+                materialId: tx.materialId,
+                revertedFromStock: tx.newStock,
+              });
+            } else {
+              enqueueSyncOperation({ kind: 'delete_transaction', transactionId: tx.id });
+            }
+          }
+        }
+
+        if (target === 'usage') {
+          const restoreDeltaByMat = new Map<string, number>();
+          for (const tx of matching) {
+            restoreDeltaByMat.set(
+              tx.materialId,
+              (restoreDeltaByMat.get(tx.materialId) ?? 0) - tx.stockDelta
+            );
+          }
+          const nowIso = new Date().toISOString();
+          let updatedMatCount = 0;
+          const nextMaterials = materialsRef.current.map((m) => {
+            const restoreDelta = restoreDeltaByMat.get(m.id);
+            if (!restoreDelta) return m;
+            updatedMatCount += 1;
+            const rawNext = Math.round((m.currentStock + restoreDelta) * 10000) / 10000;
+            return {
+              ...m,
+              currentStock: workshopSettings.inventoryPrefs.allowNegativeStock
+                ? rawNext
+                : Math.max(0, rawNext),
+              updatedAt: nowIso,
+            };
+          });
+          if (updatedMatCount > 0) {
+            setMaterials(nextMaterials);
+            materialsRef.current = nextMaterials;
+            inventoryStorage.saveMaterials(nextMaterials);
           }
         }
 
@@ -2370,9 +2824,14 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           'BULK',
           `${target} ledger`,
           'deleted',
-          `Deleted ${ids.length} ${target} transaction log(s)`
+          target === 'usage'
+            ? `Deleted ${ids.length} usage transaction log(s) and restored quantities to inventory`
+            : `Deleted ${ids.length} ${target} transaction log(s)`
         );
-        const summary = `Deleted ${ids.length} ${target} record(s).`;
+        const summary =
+          target === 'usage'
+            ? `Deleted ${ids.length} usage record(s) and added quantities back to material inventory.`
+            : `Deleted ${ids.length} ${target} record(s).`;
         setSyncNotice(summary);
         return { ok: true, summary };
       } catch (err) {
@@ -2383,11 +2842,21 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setSyncingNow(false);
       }
     },
-    [deleteAllData, deleteMaterial, enqueueSyncOperation, isVerified, recordActivity, updatePendingQueue, user]
+    [
+      deleteAllData,
+      deleteMaterial,
+      enqueueSyncOperation,
+      isVerified,
+      recordActivity,
+      updatePendingQueue,
+      user,
+      workshopSettings.inventoryPrefs.allowNegativeStock,
+    ]
   );
 
   const clearSyncMessages = useCallback(() => {
     setSyncError(null);
+    setBackgroundSyncError(null);
     setSyncNotice(null);
   }, []);
 
@@ -2407,10 +2876,28 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (conflicts.length > 0) return 'conflict';
     if (syncingNow || migrationBusy) return 'syncing';
     if (!isOnline) return 'offline';
-    if (userPendingOps.some((op) => op.status === 'pending')) return 'pending';
     if (syncError) return 'error';
+    const hasPending = userPendingOps.some((op) => op.status === 'pending');
+    if (hasPending) {
+      if (autoSyncPrefs.mode === 'realtime' && autoSyncPrefs.quietMode && !backgroundSyncError) {
+        return 'synced';
+      }
+      return 'pending';
+    }
     return 'synced';
-  }, [conflicts.length, isOnline, isVerified, migrationBusy, syncError, syncingNow, user, userPendingOps]);
+  }, [
+    autoSyncPrefs.mode,
+    autoSyncPrefs.quietMode,
+    backgroundSyncError,
+    conflicts.length,
+    isOnline,
+    isVerified,
+    migrationBusy,
+    syncError,
+    syncingNow,
+    user,
+    userPendingOps,
+  ]);
 
   const value = useMemo<InventoryContextValue>(
     () => ({
@@ -2443,6 +2930,10 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       isOnline,
       autoSyncEnabled,
       setAutoSyncEnabled,
+      autoSyncPrefs,
+      updateAutoSyncPrefs,
+      backgroundSyncing,
+      backgroundSyncError,
       syncStatus,
       syncError,
       syncNotice,
@@ -2478,6 +2969,9 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       addMaterial,
       addUnit,
       autoSyncEnabled,
+      autoSyncPrefs,
+      backgroundSyncError,
+      backgroundSyncing,
       categories,
       clearPreMigrationBackup,
       clearSyncMessages,
@@ -2525,6 +3019,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       toggleTheme,
       transactions,
       units,
+      updateAutoSyncPrefs,
       updateCategory,
       updateMaterial,
       updatePurchaseOrder,

@@ -25,6 +25,7 @@ import { firebaseProjectConfig } from '../../lib/firebase';
 import { formatDateTime } from '../../services/storage';
 import { ImportMergePlan } from '../../services/syncValidation';
 import {
+  AutoSyncMode,
   CloudBackupRecord,
   InventoryExportBundle,
   PendingSyncOperation,
@@ -88,11 +89,13 @@ export const AccountCloudView: React.FC = () => {
     units,
     transactions,
     isOnline,
-    autoSyncEnabled,
-    setAutoSyncEnabled,
+    autoSyncPrefs,
+    updateAutoSyncPrefs,
     syncStatus,
     syncError,
     syncNotice,
+    backgroundSyncing,
+    backgroundSyncError,
     lastSyncAt,
     pendingQueue,
     conflicts,
@@ -319,14 +322,14 @@ export const AccountCloudView: React.FC = () => {
       </div>
 
       {/* Global Sync / Auth Alerts */}
-      {(syncError || authError) && (
+      {(syncError || backgroundSyncError || authError) && (
         <div
           role="alert"
           className="flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300"
         >
           <div className="flex items-start gap-2.5">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{syncError || authError}</span>
+            <span>{syncError || backgroundSyncError || authError}</span>
           </div>
           <button
             type="button"
@@ -411,6 +414,103 @@ export const AccountCloudView: React.FC = () => {
                   </dd>
                 </div>
               </dl>
+            </div>
+
+            {/* Auto-Sync Preferences (configured anytime) */}
+            <div className="rounded-xl border border-stone-200 bg-white p-6 dark:border-stone-800 dark:bg-[#1C1B19]">
+              <h2 className="font-display text-base font-semibold text-stone-900 dark:text-stone-100">
+                Auto-Sync Options
+              </h2>
+              <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
+                Configure how cloud sync behaves once signed in so background syncing never
+                interrupts your work.
+              </p>
+
+              <div className="mt-4 grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { id: 'realtime', label: 'Real-Time' },
+                    { id: 'interval', label: 'Interval' },
+                    { id: 'manual', label: 'Manual Only' },
+                  ] as { id: AutoSyncMode; label: string }[]
+                ).map((opt) => {
+                  const active = autoSyncPrefs.mode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => updateAutoSyncPrefs({ mode: opt.id })}
+                      className={`rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                        active
+                          ? 'border-[#9A5B25] bg-[#9A5B25]/10 text-[#9A5B25] dark:border-amber-600 dark:bg-amber-900/20 dark:text-amber-300'
+                          : 'border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-300 dark:hover:bg-stone-800'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {autoSyncPrefs.mode === 'interval' && (
+                <div className="mt-3 flex items-center justify-between gap-2 text-xs">
+                  <span className="text-stone-500 dark:text-stone-400">Sync Frequency</span>
+                  <div className="flex items-center gap-1">
+                    {([30, 60, 300] as const).map((sec) => (
+                      <button
+                        key={sec}
+                        type="button"
+                        onClick={() => updateAutoSyncPrefs({ intervalSeconds: sec })}
+                        className={`rounded-md px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
+                          autoSyncPrefs.intervalSeconds === sec
+                            ? 'bg-[#9A5B25] text-white'
+                            : 'bg-stone-100 text-stone-600 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300'
+                        }`}
+                      >
+                        {sec < 60 ? `${sec}s` : `${sec / 60}m`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="mt-3.5 space-y-2 border-t border-stone-200 pt-3.5 text-xs dark:border-stone-800">
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={autoSyncPrefs.quietMode}
+                    onChange={(e) => updateAutoSyncPrefs({ quietMode: e.target.checked })}
+                    className="mt-0.5 h-3.5 w-3.5 rounded border-stone-300 accent-[#9A5B25]"
+                  />
+                  <span>
+                    <span className="font-medium text-stone-800 dark:text-stone-200">
+                      Silent / Do Not Disturb mode
+                    </span>
+                    <span className="block text-[11px] text-stone-500 dark:text-stone-400">
+                      Sync quietly in the background without popups or toolbar flicker
+                    </span>
+                  </span>
+                </label>
+
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={autoSyncPrefs.deferRemoteUpdatesWhileEditing}
+                    onChange={(e) =>
+                      updateAutoSyncPrefs({ deferRemoteUpdatesWhileEditing: e.target.checked })
+                    }
+                    className="mt-0.5 h-3.5 w-3.5 rounded border-stone-300 accent-[#9A5B25]"
+                  />
+                  <span>
+                    <span className="font-medium text-stone-800 dark:text-stone-200">
+                      Wait until finished editing
+                    </span>
+                    <span className="block text-[11px] text-stone-500 dark:text-stone-400">
+                      Hold incoming multi-device updates while forms or dialogs are open
+                    </span>
+                  </span>
+                </label>
+              </div>
             </div>
 
             {/* Local Export / Import while signed out */}
@@ -611,29 +711,150 @@ export const AccountCloudView: React.FC = () => {
                 </div>
               </dl>
 
-              <div className="mt-4 flex items-center justify-between border-t border-stone-200 pt-4 dark:border-stone-800">
-                <label className="flex items-center gap-2 text-xs font-medium text-stone-700 dark:text-stone-300 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={autoSyncEnabled}
-                    onChange={(e) => setAutoSyncEnabled(e.target.checked)}
-                    className="h-4 w-4 rounded border-stone-300 accent-[#9A5B25]"
-                  />
-                  <span>Automatic multi-device sync</span>
-                </label>
+              <div className="mt-4 space-y-4 border-t border-stone-200 pt-4 dark:border-stone-800">
+                <div>
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-xs font-semibold text-stone-800 dark:text-stone-200">
+                      Auto-Sync Schedule
+                    </span>
+                    {backgroundSyncing && (
+                      <span className="text-[11px] font-medium text-stone-500 dark:text-stone-400">
+                        Syncing quietly...
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { id: 'realtime', label: 'Real-Time' },
+                        { id: 'interval', label: 'Interval' },
+                        { id: 'manual', label: 'Manual Only' },
+                      ] as { id: AutoSyncMode; label: string }[]
+                    ).map((opt) => {
+                      const active = autoSyncPrefs.mode === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => updateAutoSyncPrefs({ mode: opt.id })}
+                          className={`rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                            active
+                              ? 'border-[#9A5B25] bg-[#9A5B25]/10 text-[#9A5B25] dark:border-amber-600 dark:bg-amber-900/20 dark:text-amber-300'
+                              : 'border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-300 dark:hover:bg-stone-800'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-stone-500 dark:text-stone-400">
+                    {autoSyncPrefs.mode === 'realtime' &&
+                      'Batches edits briefly and syncs silently in the background without interrupting your work.'}
+                    {autoSyncPrefs.mode === 'interval' &&
+                      `Syncs queued changes automatically every ${
+                        autoSyncPrefs.intervalSeconds < 60
+                          ? `${autoSyncPrefs.intervalSeconds} seconds`
+                          : `${autoSyncPrefs.intervalSeconds / 60} minute${autoSyncPrefs.intervalSeconds > 60 ? 's' : ''}`
+                      }.`}
+                    {autoSyncPrefs.mode === 'manual' &&
+                      'Automatic background sync is paused. Click Sync Now whenever you want to push or pull changes.'}
+                  </p>
+                </div>
 
-                <button
-                  type="button"
-                  disabled={!isVerified || !isOnline || syncStatus === 'syncing'}
-                  onClick={() => void syncNow()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#9A5B25] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#824B1D] disabled:opacity-50 cursor-pointer"
-                >
-                  <RefreshCw
-                    className={`h-3.5 w-3.5 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`}
-                    aria-hidden="true"
-                  />
-                  <span>Sync Now</span>
-                </button>
+                {autoSyncPrefs.mode === 'interval' && (
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-stone-700 dark:text-stone-300">
+                      Sync Interval
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {([30, 60, 300] as const).map((sec) => (
+                        <button
+                          key={sec}
+                          type="button"
+                          onClick={() => updateAutoSyncPrefs({ intervalSeconds: sec })}
+                          className={`rounded-md px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
+                            autoSyncPrefs.intervalSeconds === sec
+                              ? 'bg-[#9A5B25] text-white'
+                              : 'bg-stone-100 text-stone-600 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300'
+                          }`}
+                        >
+                          {sec < 60 ? `${sec}s` : `${sec / 60}m`}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-2.5 border-t border-stone-200 pt-3.5 text-xs dark:border-stone-800">
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={autoSyncPrefs.quietMode}
+                      onChange={(e) => updateAutoSyncPrefs({ quietMode: e.target.checked })}
+                      className="mt-0.5 h-4 w-4 rounded border-stone-300 accent-[#9A5B25]"
+                    />
+                    <span>
+                      <span className="font-medium text-stone-800 dark:text-stone-200">
+                        Silent / Do Not Disturb mode
+                      </span>
+                      <span className="block text-[11px] text-stone-500 dark:text-stone-400">
+                        Hide sync popups, top-bar flicker, and floating pending notices while working
+                      </span>
+                    </span>
+                  </label>
+
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={autoSyncPrefs.deferRemoteUpdatesWhileEditing}
+                      onChange={(e) =>
+                        updateAutoSyncPrefs({ deferRemoteUpdatesWhileEditing: e.target.checked })
+                      }
+                      className="mt-0.5 h-4 w-4 rounded border-stone-300 accent-[#9A5B25]"
+                    />
+                    <span>
+                      <span className="font-medium text-stone-800 dark:text-stone-200">
+                        Wait until finished editing
+                      </span>
+                      <span className="block text-[11px] text-stone-500 dark:text-stone-400">
+                        Hold incoming multi-device updates until open forms or dialogs close
+                      </span>
+                    </span>
+                  </label>
+
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={autoSyncPrefs.syncOnReconnect}
+                      onChange={(e) => updateAutoSyncPrefs({ syncOnReconnect: e.target.checked })}
+                      className="mt-0.5 h-4 w-4 rounded border-stone-300 accent-[#9A5B25]"
+                    />
+                    <span>
+                      <span className="font-medium text-stone-800 dark:text-stone-200">
+                        Auto-sync when back online
+                      </span>
+                      <span className="block text-[11px] text-stone-500 dark:text-stone-400">
+                        Upload queued offline changes quietly once internet reconnects
+                      </span>
+                    </span>
+                  </label>
+                </div>
+
+                <div className="flex items-center justify-end border-t border-stone-200 pt-3.5 dark:border-stone-800">
+                  <button
+                    type="button"
+                    disabled={!isVerified || !isOnline || syncStatus === 'syncing'}
+                    onClick={() => void syncNow()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#9A5B25] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#824B1D] disabled:opacity-50 cursor-pointer"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`}
+                      aria-hidden="true"
+                    />
+                    <span>Sync Now</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>

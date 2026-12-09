@@ -959,7 +959,8 @@ export async function reverseCloudTransaction(
       const serverTx = fromFirestoreTransaction(txSnap.data() as Record<string, unknown>);
       const serverMat = fromFirestoreMaterial(matSnap.data() as Record<string, unknown>);
       const revertedStock = Math.round((serverMat.currentStock - serverTx.stockDelta) * 10000) / 10000;
-      if (revertedStock < 0) {
+      const allowNeg = inventoryStorage.getWorkshopSettings().inventoryPrefs.allowNegativeStock;
+      if (!allowNeg && revertedStock < 0) {
         return {
           ok: false as const,
           error: `Cannot reverse ${serverTx.id}: reverting would make ${serverMat.materialCode} stock negative (${revertedStock}).`,
