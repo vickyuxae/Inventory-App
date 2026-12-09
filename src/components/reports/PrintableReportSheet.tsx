@@ -109,7 +109,11 @@ export const PrintableReportSheet: React.FC<PrintableReportSheetProps> = ({ repo
                 {section.heading}
               </h2>
             )}
-            <table className="print-table-repeat w-full border-collapse border border-stone-200 text-[11px]">
+            <table
+              className={`print-table-repeat w-full border-collapse border border-stone-200 ${
+                section.headers.length > 8 ? 'text-[9.5px]' : 'text-[11px]'
+              }`}
+            >
               <thead>
                 <tr
                   className="text-left text-white"

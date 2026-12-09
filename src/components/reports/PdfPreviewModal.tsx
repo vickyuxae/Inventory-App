@@ -17,7 +17,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
 }) => {
   if (!result) return null;
 
-  const previewSrc = result.blobUrl || result.dataUri;
+  const previewSrc = result.blobUrl ? `${result.blobUrl}#view=Fit` : result.dataUri;
 
   const handleDownload = () => {
     const link = document.createElement('a');
@@ -47,7 +47,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
                 {title}
               </h2>
               <p className="truncate font-mono text-[11px] text-stone-500 dark:text-stone-400">
-                {result.filename}
+                A4 Fit-to-Page · {result.filename}
               </p>
             </div>
           </div>
