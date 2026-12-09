@@ -1,5 +1,17 @@
 import React, { useMemo, useState } from 'react';
-import { FolderTree, Pencil, Plus, Search, Trash2, X, ArrowRight } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowRight,
+  ArrowUp,
+  FolderTree,
+  GripVertical,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useInventory } from '../../context/InventoryContext';
 import { formatCurrency } from '../../services/storage';
 import { Category } from '../../types/inventory';
@@ -13,7 +25,16 @@ interface CategoryManagerViewProps {
 export const CategoryManagerView: React.FC<CategoryManagerViewProps> = ({
   onNavigateCategoryMaterials,
 }) => {
-  const { categories, materials, addCategory, updateCategory, deleteCategory } = useInventory();
+  const {
+    categories,
+    materials,
+    addCategory,
+    updateCategory,
+    deleteCategory,
+    reorderCategories,
+    moveCategory,
+    resetCategoryOrder,
+  } = useInventory();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -26,6 +47,35 @@ export const CategoryManagerView: React.FC<CategoryManagerViewProps> = ({
 
   const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+
+  const handlePositionChange = (categoryId: string, newZeroBasedIdx: number) => {
+    const ids = categories.map((c) => c.id);
+    const oldIdx = ids.indexOf(categoryId);
+    if (oldIdx === -1 || oldIdx === newZeroBasedIdx) return;
+    ids.splice(oldIdx, 1);
+    ids.splice(newZeroBasedIdx, 0, categoryId);
+    reorderCategories(ids);
+  };
+
+  const handleDropOnCard = (targetId: string) => {
+    if (!draggedId || draggedId === targetId) {
+      setDraggedId(null);
+      setDragOverId(null);
+      return;
+    }
+    const ids = categories.map((c) => c.id);
+    const fromIdx = ids.indexOf(draggedId);
+    const toIdx = ids.indexOf(targetId);
+    if (fromIdx !== -1 && toIdx !== -1) {
+      ids.splice(fromIdx, 1);
+      ids.splice(toIdx, 0, draggedId);
+      reorderCategories(ids);
+    }
+    setDraggedId(null);
+    setDragOverId(null);
+  };
 
   const categoryStats = useMemo(() => {
     const map = new Map<string, { count: number; value: number }>();
@@ -165,8 +215,21 @@ export const CategoryManagerView: React.FC<CategoryManagerViewProps> = ({
             </button>
           )}
         </div>
-        <div className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
-          {filteredCategories.length} of {categories.length} categories
+        <div className="flex flex-wrap items-center gap-3">
+          {categories.length > 1 && (
+            <button
+              type="button"
+              onClick={resetCategoryOrder}
+              title="Reset to default placement (Sheets at top, Others at bottom)"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-600 hover:bg-stone-50 hover:text-stone-900 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-300 dark:hover:bg-stone-800 cursor-pointer"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Reset Order</span>
+            </button>
+          )}
+          <div className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
+            {filteredCategories.length} of {categories.length} categories
+          </div>
         </div>
       </div>
 
@@ -204,19 +267,61 @@ export const CategoryManagerView: React.FC<CategoryManagerViewProps> = ({
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {filteredCategories.map((cat) => {
             const stats = categoryStats.get(cat.id) ?? { count: 0, value: 0 };
+            const globalIndex = categories.findIndex((c) => c.id === cat.id);
+            const canDrag = !searchQuery.trim();
+            const isDragTarget = dragOverId === cat.id && draggedId !== cat.id;
+
             return (
               <article
                 key={cat.id}
-                className="flex flex-col justify-between rounded-xl border border-stone-200 bg-white p-5 dark:border-stone-800 dark:bg-[#1C1B19]"
+                draggable={canDrag}
+                onDragStart={(e) => {
+                  if (!canDrag) return;
+                  setDraggedId(cat.id);
+                  e.dataTransfer.effectAllowed = 'move';
+                }}
+                onDragOver={(e) => {
+                  if (!canDrag || !draggedId) return;
+                  e.preventDefault();
+                  if (dragOverId !== cat.id) setDragOverId(cat.id);
+                }}
+                onDrop={(e) => {
+                  if (!canDrag) return;
+                  e.preventDefault();
+                  handleDropOnCard(cat.id);
+                }}
+                onDragEnd={() => {
+                  setDraggedId(null);
+                  setDragOverId(null);
+                }}
+                className={`flex flex-col justify-between rounded-xl border bg-white p-5 transition-colors dark:bg-[#1C1B19] ${
+                  isDragTarget
+                    ? 'border-[#9A5B25] ring-2 ring-[#9A5B25]/25 dark:border-[#D48B4B]'
+                    : draggedId === cat.id
+                    ? 'border-stone-300 opacity-60 dark:border-stone-700'
+                    : 'border-stone-200 dark:border-stone-800'
+                }`}
               >
                 <div>
                   <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h2 className="text-base font-semibold text-stone-900 dark:text-stone-100">{cat.name}</h2>
-                      <div className="mt-0.5 text-xs text-stone-500 dark:text-stone-400 tabular-nums">
-                        {stats.count} {stats.count === 1 ? 'material' : 'materials'}
-                        <span aria-hidden="true"> · </span>
-                        <span className="font-mono">{formatCurrency(stats.value)}</span>
+                    <div className="flex min-w-0 items-start gap-2">
+                      {canDrag && (
+                        <span
+                          className="mt-1 shrink-0 cursor-grab text-stone-300 hover:text-stone-500 active:cursor-grabbing dark:text-stone-600 dark:hover:text-stone-400"
+                          title="Drag to adjust placement"
+                        >
+                          <GripVertical className="h-4 w-4" aria-hidden="true" />
+                        </span>
+                      )}
+                      <div className="min-w-0">
+                        <h2 className="text-base font-semibold text-stone-900 dark:text-stone-100">
+                          {cat.name}
+                        </h2>
+                        <div className="mt-0.5 text-xs text-stone-500 dark:text-stone-400 tabular-nums">
+                          {stats.count} {stats.count === 1 ? 'material' : 'materials'}
+                          <span aria-hidden="true"> · </span>
+                          <span className="font-mono">{formatCurrency(stats.value)}</span>
+                        </div>
                       </div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
@@ -256,15 +361,56 @@ export const CategoryManagerView: React.FC<CategoryManagerViewProps> = ({
                   )}
                 </div>
 
-                <div className="mt-5 border-t border-stone-100 pt-3 dark:border-stone-800">
+                <div className="mt-5 flex items-center justify-between gap-2 border-t border-stone-100 pt-3 dark:border-stone-800">
                   <button
                     type="button"
                     onClick={() => onNavigateCategoryMaterials(cat.id)}
                     className="inline-flex items-center gap-1.5 text-xs font-medium text-[#9A5B25] hover:underline dark:text-[#D48B4B] cursor-pointer"
                   >
-                    <span>Browse materials in category</span>
+                    <span>Browse materials</span>
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
+
+                  {categories.length > 1 && globalIndex !== -1 && (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <label className="sr-only" htmlFor={`cat-pos-${cat.id}`}>
+                        Placement position for {cat.name}
+                      </label>
+                      <select
+                        id={`cat-pos-${cat.id}`}
+                        value={globalIndex}
+                        onChange={(e) => handlePositionChange(cat.id, Number(e.target.value))}
+                        title="Choose placement position"
+                        className="rounded-md border border-stone-200 bg-stone-50 px-1.5 py-1 font-mono text-[11px] font-medium text-stone-700 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 cursor-pointer"
+                      >
+                        {categories.map((_, idx) => (
+                          <option key={idx} value={idx}>
+                            #{idx + 1}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={globalIndex === 0}
+                        onClick={() => moveCategory(cat.id, 'up')}
+                        title="Move earlier in list"
+                        aria-label={`Move ${cat.name} up`}
+                        className="rounded-md border border-stone-200 p-1 text-stone-500 hover:bg-stone-100 hover:text-stone-900 disabled:opacity-35 dark:border-stone-700 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-stone-100 cursor-pointer disabled:cursor-default"
+                      >
+                        <ArrowUp className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={globalIndex === categories.length - 1}
+                        onClick={() => moveCategory(cat.id, 'down')}
+                        title="Move later in list"
+                        aria-label={`Move ${cat.name} down`}
+                        className="rounded-md border border-stone-200 p-1 text-stone-500 hover:bg-stone-100 hover:text-stone-900 disabled:opacity-35 dark:border-stone-700 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-stone-100 cursor-pointer disabled:cursor-default"
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </div>
               </article>
             );

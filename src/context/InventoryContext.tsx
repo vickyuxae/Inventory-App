@@ -35,6 +35,8 @@ import {
   generateNextPurchaseOrderId,
   inventoryStorage,
   PreMigrationBackupRecord,
+  sortCategoriesByPreference,
+  sortUnitsByPreference,
 } from '../services/storage';
 import {
   executeStockTransaction,
@@ -93,15 +95,18 @@ interface InventoryContextValue {
   deleteMaterial: (id: string) => void;
   isMaterialCodeUnique: (code: string, excludeMaterialId?: string) => boolean;
 
-  // Category CRUD
+  // Category CRUD & Ordering
   addCategory: (data: { name: string; description: string; subcategories: string[] }) => Category;
   updateCategory: (
     id: string,
     data: { name: string; description: string; subcategories: string[] }
   ) => Category | null;
   deleteCategory: (id: string) => { ok: boolean; reason?: string };
+  reorderCategories: (orderedIds: string[]) => void;
+  moveCategory: (id: string, direction: 'up' | 'down' | 'top' | 'bottom') => void;
+  resetCategoryOrder: () => void;
 
-  // Unit CRUD
+  // Unit CRUD & Ordering
   addUnit: (data: {
     code: string;
     name: string;
@@ -118,6 +123,9 @@ interface InventoryContextValue {
     }
   ) => UnitOfMeasurement | null;
   deleteUnit: (id: string) => { ok: boolean; reason?: string };
+  reorderUnits: (orderedIds: string[]) => void;
+  moveUnit: (id: string, direction: 'up' | 'down' | 'top' | 'bottom') => void;
+  resetUnitOrder: () => void;
 
   // Phase 2 Stock Transactions
   recordTransaction: (
@@ -391,16 +399,18 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   );
 
   const applyLocalSnapshot = useCallback((snapshot: InventorySnapshotData) => {
+    const sortedCategories = sortCategoriesByPreference(snapshot.categories);
+    const sortedUnits = sortUnitsByPreference(snapshot.units);
     setMaterials(snapshot.materials);
-    setCategories(snapshot.categories);
-    setUnits(snapshot.units);
+    setCategories(sortedCategories);
+    setUnits(sortedUnits);
     setTransactions(snapshot.transactions);
     setActivities(snapshot.activities);
     const orders = snapshot.purchaseOrders ?? [];
     setPurchaseOrders(orders);
     inventoryStorage.saveMaterials(snapshot.materials);
-    inventoryStorage.saveCategories(snapshot.categories);
-    inventoryStorage.saveUnits(snapshot.units);
+    inventoryStorage.saveCategories(sortedCategories);
+    inventoryStorage.saveUnits(sortedUnits);
     inventoryStorage.saveTransactions(snapshot.transactions);
     inventoryStorage.saveActivities(snapshot.activities);
     inventoryStorage.savePurchaseOrders(orders);
@@ -441,12 +451,14 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       inventoryStorage.saveMaterials(pending.materials);
     }
     if (pending.categories) {
-      setCategories(pending.categories);
-      inventoryStorage.saveCategories(pending.categories);
+      const sortedCats = sortCategoriesByPreference(pending.categories);
+      setCategories(sortedCats);
+      inventoryStorage.saveCategories(sortedCats);
     }
     if (pending.units) {
-      setUnits(pending.units);
-      inventoryStorage.saveUnits(pending.units);
+      const sortedUnits = sortUnitsByPreference(pending.units);
+      setUnits(sortedUnits);
+      inventoryStorage.saveUnits(sortedUnits);
     }
     if (pending.transactions) {
       setTransactions(pending.transactions);
@@ -813,10 +825,11 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       },
       onCategories: (items) => {
         if (hasPendingOfflineWrites()) return;
-        const next =
+        const raw =
           items.length > 0 || inventoryStorage.isCategoriesExplicitlyEmpty()
             ? items
             : DEFAULT_CATEGORIES;
+        const next = sortCategoriesByPreference(raw);
         applyOrDefer('categories', next, () => {
           setCategories(next);
           inventoryStorage.saveCategories(next);
@@ -824,8 +837,9 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       },
       onUnits: (items) => {
         if (hasPendingOfflineWrites()) return;
-        const next =
+        const raw =
           items.length > 0 || inventoryStorage.isUnitsExplicitlyEmpty() ? items : DEFAULT_UNITS;
+        const next = sortUnitsByPreference(raw);
         applyOrDefer('units', next, () => {
           setUnits(next);
           inventoryStorage.saveUnits(next);
@@ -1156,8 +1170,13 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         updatedAt: now,
       };
       inventoryStorage.saveDataCleared(false);
-      const next = [...categoriesRef.current, created];
+      const savedOrder = inventoryStorage.getCategoryOrder();
+      if (savedOrder.length > 0) {
+        inventoryStorage.saveCategoryOrder([...savedOrder, created.id]);
+      }
+      const next = sortCategoriesByPreference([...categoriesRef.current, created]);
       setCategories(next);
+      categoriesRef.current = next;
       inventoryStorage.saveCategories(next);
       enqueueSyncOperation({ kind: 'upsert_category', category: created });
       recordActivity('category', created.id, created.name, 'created', 'Created new material category');
@@ -1182,8 +1201,11 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         subcategories: data.subcategories.map((s) => s.trim()).filter(Boolean),
         updatedAt: now,
       };
-      const next = categoriesRef.current.map((c) => (c.id === id ? updated : c));
+      const next = sortCategoriesByPreference(
+        categoriesRef.current.map((c) => (c.id === id ? updated : c))
+      );
       setCategories(next);
+      categoriesRef.current = next;
       inventoryStorage.saveCategories(next);
       enqueueSyncOperation({ kind: 'upsert_category', category: updated });
       recordActivity(
@@ -1211,7 +1233,12 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
       const existing = categoriesRef.current.find((c) => c.id === id);
       const next = categoriesRef.current.filter((c) => c.id !== id);
+      const savedOrder = inventoryStorage.getCategoryOrder();
+      if (savedOrder.length > 0) {
+        inventoryStorage.saveCategoryOrder(savedOrder.filter((itemId) => itemId !== id));
+      }
       setCategories(next);
+      categoriesRef.current = next;
       inventoryStorage.saveCategories(next);
       enqueueSyncOperation({ kind: 'delete_category', categoryId: id });
       if (existing) {
@@ -1221,6 +1248,43 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     },
     [enqueueSyncOperation, recordActivity]
   );
+
+  const reorderCategories = useCallback((orderedIds: string[]) => {
+    inventoryStorage.saveCategoryOrder(orderedIds);
+    const next = sortCategoriesByPreference(categoriesRef.current, orderedIds);
+    setCategories(next);
+    categoriesRef.current = next;
+    inventoryStorage.saveCategories(next);
+  }, []);
+
+  const moveCategory = useCallback(
+    (id: string, direction: 'up' | 'down' | 'top' | 'bottom') => {
+      const currentIds = categoriesRef.current.map((c) => c.id);
+      const idx = currentIds.indexOf(id);
+      if (idx === -1) return;
+      const nextIds = [...currentIds];
+      nextIds.splice(idx, 1);
+      if (direction === 'top') {
+        nextIds.unshift(id);
+      } else if (direction === 'bottom') {
+        nextIds.push(id);
+      } else if (direction === 'up') {
+        nextIds.splice(Math.max(0, idx - 1), 0, id);
+      } else {
+        nextIds.splice(Math.min(nextIds.length, idx + 1), 0, id);
+      }
+      reorderCategories(nextIds);
+    },
+    [reorderCategories]
+  );
+
+  const resetCategoryOrder = useCallback(() => {
+    inventoryStorage.saveCategoryOrder(null);
+    const next = sortCategoriesByPreference(categoriesRef.current, []);
+    setCategories(next);
+    categoriesRef.current = next;
+    inventoryStorage.saveCategories(next);
+  }, []);
 
   const addUnit = useCallback(
     (data: {
@@ -1241,8 +1305,13 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         updatedAt: now,
       };
       inventoryStorage.saveDataCleared(false);
-      const next = [...unitsRef.current, created];
+      const savedOrder = inventoryStorage.getUnitOrder();
+      if (savedOrder.length > 0) {
+        inventoryStorage.saveUnitOrder([...savedOrder, created.id]);
+      }
+      const next = sortUnitsByPreference([...unitsRef.current, created]);
       setUnits(next);
+      unitsRef.current = next;
       inventoryStorage.saveUnits(next);
       enqueueSyncOperation({ kind: 'upsert_unit', unit: created });
       recordActivity(
@@ -1279,8 +1348,11 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         description: data.description.trim(),
         updatedAt: now,
       };
-      const next = unitsRef.current.map((u) => (u.id === id ? updated : u));
+      const next = sortUnitsByPreference(
+        unitsRef.current.map((u) => (u.id === id ? updated : u))
+      );
       setUnits(next);
+      unitsRef.current = next;
       inventoryStorage.saveUnits(next);
       enqueueSyncOperation({ kind: 'upsert_unit', unit: updated });
       recordActivity(
@@ -1308,7 +1380,12 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
       const existing = unitsRef.current.find((u) => u.id === id);
       const next = unitsRef.current.filter((u) => u.id !== id);
+      const savedOrder = inventoryStorage.getUnitOrder();
+      if (savedOrder.length > 0) {
+        inventoryStorage.saveUnitOrder(savedOrder.filter((itemId) => itemId !== id));
+      }
       setUnits(next);
+      unitsRef.current = next;
       inventoryStorage.saveUnits(next);
       enqueueSyncOperation({ kind: 'delete_unit', unitId: id });
       if (existing) {
@@ -1324,6 +1401,43 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     },
     [enqueueSyncOperation, recordActivity]
   );
+
+  const reorderUnits = useCallback((orderedIds: string[]) => {
+    inventoryStorage.saveUnitOrder(orderedIds);
+    const next = sortUnitsByPreference(unitsRef.current, orderedIds);
+    setUnits(next);
+    unitsRef.current = next;
+    inventoryStorage.saveUnits(next);
+  }, []);
+
+  const moveUnit = useCallback(
+    (id: string, direction: 'up' | 'down' | 'top' | 'bottom') => {
+      const currentIds = unitsRef.current.map((u) => u.id);
+      const idx = currentIds.indexOf(id);
+      if (idx === -1) return;
+      const nextIds = [...currentIds];
+      nextIds.splice(idx, 1);
+      if (direction === 'top') {
+        nextIds.unshift(id);
+      } else if (direction === 'bottom') {
+        nextIds.push(id);
+      } else if (direction === 'up') {
+        nextIds.splice(Math.max(0, idx - 1), 0, id);
+      } else {
+        nextIds.splice(Math.min(nextIds.length, idx + 1), 0, id);
+      }
+      reorderUnits(nextIds);
+    },
+    [reorderUnits]
+  );
+
+  const resetUnitOrder = useCallback(() => {
+    inventoryStorage.saveUnitOrder(null);
+    const next = sortUnitsByPreference(unitsRef.current, []);
+    setUnits(next);
+    unitsRef.current = next;
+    inventoryStorage.saveUnits(next);
+  }, []);
 
   const recordTransaction = useCallback(
     (
@@ -2401,6 +2515,8 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             };
 
         if (!useCloudBackup) {
+          inventoryStorage.saveCategoryOrder(null);
+          inventoryStorage.saveUnitOrder(null);
           await restoreDefaultSettingsAndCounters();
         }
 
@@ -2456,6 +2572,8 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setSyncNotice(null);
     try {
       inventoryStorage.saveDataCleared(true);
+      inventoryStorage.saveCategoryOrder(null);
+      inventoryStorage.saveUnitOrder(null);
       if (user) {
         updatePendingQueue((prev) =>
           prev.filter((op) => op.ownerId !== user.uid && op.ownerId !== 'local')
@@ -2917,9 +3035,15 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       addCategory,
       updateCategory,
       deleteCategory,
+      reorderCategories,
+      moveCategory,
+      resetCategoryOrder,
       addUnit,
       updateUnit,
       deleteUnit,
+      reorderUnits,
+      moveUnit,
+      resetUnitOrder,
       recordTransaction,
       reverseTransaction,
       deleteTransaction,
@@ -2998,11 +3122,17 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       materials,
       migrationBusy,
       migrationCandidate,
+      moveCategory,
+      moveUnit,
       preMigrationBackup,
       previewImportJson,
       purchaseOrders,
       receivePurchaseOrderItems,
       recordTransaction,
+      reorderCategories,
+      reorderUnits,
+      resetCategoryOrder,
+      resetUnitOrder,
       resolveConflictDiscard,
       resolveConflictRetry,
       restoreAllData,

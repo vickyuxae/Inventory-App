@@ -3082,7 +3082,7 @@ export const SettingsWorkspaceView: React.FC<SettingsWorkspaceViewProps> = ({
                       Default Workshop Starter Dataset
                     </div>
                     <div className="mt-0.5 text-stone-500 dark:text-stone-400">
-                      Restores 7 categories, 17 units, 9 sample materials, 7 transactions, and default settings.
+                      Restores 8 categories, 17 units, 9 sample materials, 7 transactions, and default settings.
                     </div>
                   </div>
                 </label>

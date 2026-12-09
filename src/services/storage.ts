@@ -56,6 +56,8 @@ const KEYS = {
   PURCHASE_ORDERS: 'fwim_v1_purchase_orders',
   DATA_CLEARED: 'fwim_v1_data_cleared',
   AUTO_SYNC_PREFS: 'fwim_v1_auto_sync_prefs',
+  CATEGORY_ORDER: 'fwim_v1_category_order',
+  UNIT_ORDER: 'fwim_v1_unit_order',
 } as const;
 
 export const DEFAULT_AUTO_SYNC_PREFS: AutoSyncPreferences = {
@@ -97,6 +99,93 @@ function writeJSON<T>(key: string, value: T): void {
   }
 }
 
+const DEFAULT_CATEGORY_INDEX = new Map(DEFAULT_CATEGORIES.map((c, idx) => [c.id, idx]));
+const DEFAULT_UNIT_INDEX = new Map(DEFAULT_UNITS.map((u, idx) => [u.id, idx]));
+
+export function sortCategoriesByPreference(
+  categories: Category[],
+  savedOrderOverride?: string[]
+): Category[] {
+  const savedOrder =
+    savedOrderOverride ??
+    (typeof window !== 'undefined'
+      ? readJSONOptional<string[]>(KEYS.CATEGORY_ORDER) ?? []
+      : []);
+
+  const savedIdxMap = new Map(savedOrder.map((id, idx) => [id, idx]));
+
+  const defaultRank = (cat: Category): number => {
+    const lower = cat.name.trim().toLowerCase();
+    if (lower === 'sheets' || cat.id === 'cat-sheets') return 0;
+    if (lower.startsWith('sheets') || lower.includes('sheet')) return 1;
+    if (cat.id === 'cat-other-materials' || lower === 'other' || lower.startsWith('other ')) {
+      return 4;
+    }
+    if (DEFAULT_CATEGORY_INDEX.has(cat.id)) return 2;
+    return 3;
+  };
+
+  return [...categories].sort((a, b) => {
+    if (savedOrder.length > 0) {
+      const idxA = savedIdxMap.get(a.id);
+      const idxB = savedIdxMap.get(b.id);
+      if (idxA !== undefined && idxB !== undefined) return idxA - idxB;
+      if (idxA !== undefined) return -1;
+      if (idxB !== undefined) return 1;
+    }
+
+    const rankA = defaultRank(a);
+    const rankB = defaultRank(b);
+    if (rankA !== rankB) return rankA - rankB;
+
+    if (rankA === 2) {
+      return (DEFAULT_CATEGORY_INDEX.get(a.id) ?? 999) - (DEFAULT_CATEGORY_INDEX.get(b.id) ?? 999);
+    }
+    return a.name.localeCompare(b.name);
+  });
+}
+
+export function sortUnitsByPreference(
+  units: UnitOfMeasurement[],
+  savedOrderOverride?: string[]
+): UnitOfMeasurement[] {
+  const savedOrder =
+    savedOrderOverride ??
+    (typeof window !== 'undefined'
+      ? readJSONOptional<string[]>(KEYS.UNIT_ORDER) ?? []
+      : []);
+
+  const savedIdxMap = new Map(savedOrder.map((id, idx) => [id, idx]));
+
+  const defaultRank = (unit: UnitOfMeasurement): number => {
+    const codeLower = unit.code.trim().toLowerCase();
+    const nameLower = unit.name.trim().toLowerCase();
+    if (codeLower === 'sheets' || nameLower === 'sheets' || unit.id === 'unit-sheets') return 0;
+    if (codeLower.includes('sheet') || nameLower.includes('sheet')) return 1;
+    if (DEFAULT_UNIT_INDEX.has(unit.id)) return 2;
+    return 3;
+  };
+
+  return [...units].sort((a, b) => {
+    if (savedOrder.length > 0) {
+      const idxA = savedIdxMap.get(a.id);
+      const idxB = savedIdxMap.get(b.id);
+      if (idxA !== undefined && idxB !== undefined) return idxA - idxB;
+      if (idxA !== undefined) return -1;
+      if (idxB !== undefined) return 1;
+    }
+
+    const rankA = defaultRank(a);
+    const rankB = defaultRank(b);
+    if (rankA !== rankB) return rankA - rankB;
+
+    if (rankA === 2) {
+      return (DEFAULT_UNIT_INDEX.get(a.id) ?? 999) - (DEFAULT_UNIT_INDEX.get(b.id) ?? 999);
+    }
+    return a.code.localeCompare(b.code);
+  });
+}
+
 export interface PreMigrationBackupRecord {
   createdAt: string;
   uid: string;
@@ -119,17 +208,45 @@ export const inventoryStorage = {
   },
 
   getCategories(): Category[] {
-    return readJSON<Category[]>(KEYS.CATEGORIES, DEFAULT_CATEGORIES);
+    return sortCategoriesByPreference(readJSON<Category[]>(KEYS.CATEGORIES, DEFAULT_CATEGORIES));
   },
   saveCategories(categories: Category[]): void {
     writeJSON(KEYS.CATEGORIES, categories);
   },
 
+  getCategoryOrder(): string[] {
+    if (typeof window === 'undefined') return [];
+    const raw = readJSONOptional<string[]>(KEYS.CATEGORY_ORDER);
+    return Array.isArray(raw) ? raw.filter((v) => typeof v === 'string') : [];
+  },
+  saveCategoryOrder(orderedIds: string[] | null): void {
+    if (typeof window === 'undefined') return;
+    if (!orderedIds || orderedIds.length === 0) {
+      window.localStorage.removeItem(KEYS.CATEGORY_ORDER);
+      return;
+    }
+    writeJSON(KEYS.CATEGORY_ORDER, orderedIds);
+  },
+
   getUnits(): UnitOfMeasurement[] {
-    return readJSON<UnitOfMeasurement[]>(KEYS.UNITS, DEFAULT_UNITS);
+    return sortUnitsByPreference(readJSON<UnitOfMeasurement[]>(KEYS.UNITS, DEFAULT_UNITS));
   },
   saveUnits(units: UnitOfMeasurement[]): void {
     writeJSON(KEYS.UNITS, units);
+  },
+
+  getUnitOrder(): string[] {
+    if (typeof window === 'undefined') return [];
+    const raw = readJSONOptional<string[]>(KEYS.UNIT_ORDER);
+    return Array.isArray(raw) ? raw.filter((v) => typeof v === 'string') : [];
+  },
+  saveUnitOrder(orderedIds: string[] | null): void {
+    if (typeof window === 'undefined') return;
+    if (!orderedIds || orderedIds.length === 0) {
+      window.localStorage.removeItem(KEYS.UNIT_ORDER);
+      return;
+    }
+    writeJSON(KEYS.UNIT_ORDER, orderedIds);
   },
 
   getActivities(): ActivityLog[] {

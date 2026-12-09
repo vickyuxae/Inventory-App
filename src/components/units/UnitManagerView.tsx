@@ -1,5 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { Pencil, Plus, Ruler, Search, Trash2, X } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  GripVertical,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Ruler,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useInventory } from '../../context/InventoryContext';
 import { UnitOfMeasurement } from '../../types/inventory';
 import { ConfirmDialog } from '../common/ConfirmDialog';
@@ -17,7 +28,16 @@ const DIMENSION_TYPES: UnitOfMeasurement['dimensionType'][] = [
 ];
 
 export const UnitManagerView: React.FC = () => {
-  const { units, materials, addUnit, updateUnit, deleteUnit } = useInventory();
+  const {
+    units,
+    materials,
+    addUnit,
+    updateUnit,
+    deleteUnit,
+    reorderUnits,
+    moveUnit,
+    resetUnitOrder,
+  } = useInventory();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<string>('all');
@@ -33,6 +53,35 @@ export const UnitManagerView: React.FC = () => {
 
   const [deleteTarget, setDeleteTarget] = useState<UnitOfMeasurement | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+
+  const handlePositionChange = (unitId: string, newZeroBasedIdx: number) => {
+    const ids = units.map((u) => u.id);
+    const oldIdx = ids.indexOf(unitId);
+    if (oldIdx === -1 || oldIdx === newZeroBasedIdx) return;
+    ids.splice(oldIdx, 1);
+    ids.splice(newZeroBasedIdx, 0, unitId);
+    reorderUnits(ids);
+  };
+
+  const handleDropOnRow = (targetId: string) => {
+    if (!draggedId || draggedId === targetId) {
+      setDraggedId(null);
+      setDragOverId(null);
+      return;
+    }
+    const ids = units.map((u) => u.id);
+    const fromIdx = ids.indexOf(draggedId);
+    const toIdx = ids.indexOf(targetId);
+    if (fromIdx !== -1 && toIdx !== -1) {
+      ids.splice(fromIdx, 1);
+      ids.splice(toIdx, 0, draggedId);
+      reorderUnits(ids);
+    }
+    setDraggedId(null);
+    setDragOverId(null);
+  };
 
   const usageCounts = useMemo(() => {
     const map = new Map<string, number>();
@@ -190,8 +239,21 @@ export const UnitManagerView: React.FC = () => {
           </select>
         </div>
 
-        <div className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
-          {filteredUnits.length} of {units.length} units
+        <div className="flex flex-wrap items-center gap-3">
+          {units.length > 1 && (
+            <button
+              type="button"
+              onClick={resetUnitOrder}
+              title="Reset to default placement (Sheets at top)"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-600 hover:bg-stone-50 hover:text-stone-900 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-300 dark:hover:bg-stone-800 cursor-pointer"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Reset Order</span>
+            </button>
+          )}
+          <div className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
+            {filteredUnits.length} of {units.length} units
+          </div>
         </div>
       </div>
 
@@ -227,7 +289,8 @@ export const UnitManagerView: React.FC = () => {
             <table className="w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-stone-200 bg-stone-50/70 text-xs font-medium text-stone-500 dark:border-stone-800 dark:bg-[#171614] dark:text-stone-400">
-                  <th className="px-5 py-3">Unit Code</th>
+                  <th className="px-4 py-3">Order</th>
+                  <th className="px-4 py-3">Unit Code</th>
                   <th className="px-4 py-3">Full Name</th>
                   <th className="px-4 py-3">Type</th>
                   <th className="px-4 py-3">Description</th>
@@ -238,9 +301,94 @@ export const UnitManagerView: React.FC = () => {
               <tbody className="divide-y divide-stone-100 dark:divide-stone-800/80">
                 {filteredUnits.map((unit) => {
                   const usedBy = usageCounts.get(unit.id) ?? 0;
+                  const globalIndex = units.findIndex((u) => u.id === unit.id);
+                  const canDrag = !searchQuery.trim() && typeFilter === 'all';
+                  const isDragTarget = dragOverId === unit.id && draggedId !== unit.id;
+
                   return (
-                    <tr key={unit.id} className="transition-colors hover:bg-stone-50/80 dark:hover:bg-[#23211E]">
-                      <td className="px-5 py-3 font-mono text-xs font-semibold text-[#9A5B25] dark:text-[#D48B4B]">
+                    <tr
+                      key={unit.id}
+                      draggable={canDrag}
+                      onDragStart={(e) => {
+                        if (!canDrag) return;
+                        setDraggedId(unit.id);
+                        e.dataTransfer.effectAllowed = 'move';
+                      }}
+                      onDragOver={(e) => {
+                        if (!canDrag || !draggedId) return;
+                        e.preventDefault();
+                        if (dragOverId !== unit.id) setDragOverId(unit.id);
+                      }}
+                      onDrop={(e) => {
+                        if (!canDrag) return;
+                        e.preventDefault();
+                        handleDropOnRow(unit.id);
+                      }}
+                      onDragEnd={() => {
+                        setDraggedId(null);
+                        setDragOverId(null);
+                      }}
+                      className={`transition-colors hover:bg-stone-50/80 dark:hover:bg-[#23211E] ${
+                        isDragTarget
+                          ? 'bg-amber-50/70 dark:bg-amber-950/25'
+                          : draggedId === unit.id
+                          ? 'opacity-50'
+                          : ''
+                      }`}
+                    >
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        {units.length > 1 && globalIndex !== -1 ? (
+                          <div className="inline-flex items-center gap-1">
+                            {canDrag && (
+                              <span
+                                className="cursor-grab text-stone-300 hover:text-stone-500 active:cursor-grabbing dark:text-stone-600 dark:hover:text-stone-400"
+                                title="Drag row to adjust placement"
+                              >
+                                <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
+                              </span>
+                            )}
+                            <label className="sr-only" htmlFor={`unit-pos-${unit.id}`}>
+                              Placement position for {unit.code}
+                            </label>
+                            <select
+                              id={`unit-pos-${unit.id}`}
+                              value={globalIndex}
+                              onChange={(e) => handlePositionChange(unit.id, Number(e.target.value))}
+                              title="Choose placement position"
+                              className="rounded-md border border-stone-200 bg-stone-50 px-1.5 py-0.5 font-mono text-[11px] font-medium text-stone-700 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 cursor-pointer"
+                            >
+                              {units.map((_, idx) => (
+                                <option key={idx} value={idx}>
+                                  #{idx + 1}
+                                </option>
+                              ))}
+                            </select>
+                            <button
+                              type="button"
+                              disabled={globalIndex === 0}
+                              onClick={() => moveUnit(unit.id, 'up')}
+                              title="Move earlier in list"
+                              aria-label={`Move ${unit.code} up`}
+                              className="rounded border border-stone-200 p-0.5 text-stone-500 hover:bg-stone-100 hover:text-stone-900 disabled:opacity-35 dark:border-stone-700 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-stone-100 cursor-pointer disabled:cursor-default"
+                            >
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={globalIndex === units.length - 1}
+                              onClick={() => moveUnit(unit.id, 'down')}
+                              title="Move later in list"
+                              aria-label={`Move ${unit.code} down`}
+                              className="rounded border border-stone-200 p-0.5 text-stone-500 hover:bg-stone-100 hover:text-stone-900 disabled:opacity-35 dark:border-stone-700 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-stone-100 cursor-pointer disabled:cursor-default"
+                            >
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="font-mono text-xs text-stone-400">#1</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs font-semibold text-[#9A5B25] dark:text-[#D48B4B]">
                         {unit.code}
                       </td>
                       <td className="px-4 py-3 font-medium text-stone-900 dark:text-stone-100">

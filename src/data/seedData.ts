@@ -4,6 +4,15 @@ const SEED_TIMESTAMP = '2026-12-01T09:00:00.000Z';
 
 export const DEFAULT_CATEGORIES: Category[] = [
   {
+    id: 'cat-sheets',
+    name: 'Sheets',
+    description: 'Plywood sheets, MDF panels, particleboard, veneer sheets, and decorative laminates.',
+    subcategories: ['Plywood Sheets', 'MDF Sheets', 'Particleboard', 'Laminate Sheets', 'Veneer Sheets'],
+    isDefault: true,
+    createdAt: SEED_TIMESTAMP,
+    updatedAt: SEED_TIMESTAMP,
+  },
+  {
     id: 'cat-wood-boards',
     name: 'Wood and Boards',
     description: 'Solid kiln-dried hardwoods, engineered plywood, MDF, veneer sheets, and edge banding.',
@@ -69,8 +78,8 @@ export const DEFAULT_CATEGORIES: Category[] = [
 ];
 
 export const DEFAULT_UNITS: UnitOfMeasurement[] = [
-  { id: 'unit-pcs', code: 'PCS', name: 'Pieces', dimensionType: 'Count', description: 'Individual countable items or fittings', isDefault: true, createdAt: SEED_TIMESTAMP, updatedAt: SEED_TIMESTAMP },
   { id: 'unit-sheets', code: 'Sheets', name: 'Sheets', dimensionType: 'Area', description: 'Standard sheet goods such as plywood, MDF, or veneer', isDefault: true, createdAt: SEED_TIMESTAMP, updatedAt: SEED_TIMESTAMP },
+  { id: 'unit-pcs', code: 'PCS', name: 'Pieces', dimensionType: 'Count', description: 'Individual countable items or fittings', isDefault: true, createdAt: SEED_TIMESTAMP, updatedAt: SEED_TIMESTAMP },
   { id: 'unit-boards', code: 'Boards', name: 'Boards', dimensionType: 'Count', description: 'Milled lumber boards or planks', isDefault: true, createdAt: SEED_TIMESTAMP, updatedAt: SEED_TIMESTAMP },
   { id: 'unit-cft', code: 'CFT', name: 'Cubic Feet', dimensionType: 'Volume', description: 'Timber volume measured in cubic feet', isDefault: true, createdAt: SEED_TIMESTAMP, updatedAt: SEED_TIMESTAMP },
   { id: 'unit-cbm', code: 'CBM', name: 'Cubic Meters', dimensionType: 'Volume', description: 'Bulk timber volume measured in cubic meters', isDefault: true, createdAt: SEED_TIMESTAMP, updatedAt: SEED_TIMESTAMP },
