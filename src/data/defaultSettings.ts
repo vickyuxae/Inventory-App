@@ -59,7 +59,7 @@ export const DEFAULT_WORKSHOP_SETTINGS: WorkshopSettings = {
     financialYearStart: '07-01',
   },
   inventoryPrefs: {
-    defaultUnitId: 'unit-pcs',
+    defaultUnitId: 'unit-sheets',
     stockValuationMethod: 'Weighted Average',
     defaultMinimumStockAlert: 5,
     allowNegativeStock: false,

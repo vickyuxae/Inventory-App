@@ -57,9 +57,19 @@ export const MaterialFormModal: React.FC<MaterialFormModalProps> = ({
         status: editingMaterial.status,
       };
     }
+    const sheetsUnit = units.find(
+      (u) =>
+        u.id === 'unit-sheets' ||
+        u.code.trim().toLowerCase() === 'sheets' ||
+        u.name.trim().toLowerCase() === 'sheets'
+    );
     const preferredUnitExists = units.some(
       (u) => u.id === workshopSettings.inventoryPrefs.defaultUnitId
     );
+    const customDefaultUnitId =
+      preferredUnitExists && workshopSettings.inventoryPrefs.defaultUnitId !== 'unit-pcs'
+        ? workshopSettings.inventoryPrefs.defaultUnitId
+        : '';
     const defaultMin = Math.max(0, workshopSettings.inventoryPrefs.defaultMinimumStockAlert ?? 5);
     return {
       materialCode: previewNextDocumentNumber('material'),
@@ -73,9 +83,7 @@ export const MaterialFormModal: React.FC<MaterialFormModalProps> = ({
       length: '',
       width: '',
       color: '',
-      unitId: preferredUnitExists
-        ? workshopSettings.inventoryPrefs.defaultUnitId
-        : units[0]?.id ?? '',
+      unitId: customDefaultUnitId || sheetsUnit?.id || units[0]?.id || '',
       currentStock: '0',
       purchasePrice: '0',
       minimumStock: String(defaultMin),
