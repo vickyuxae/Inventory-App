@@ -1,10 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Archive,
   ArchiveRestore,
   Columns3,
   Eye,
   Filter,
+  MoreVertical,
   Package,
   Pencil,
   Plus,
@@ -82,6 +84,10 @@ export const MaterialListView: React.FC<MaterialListViewProps> = ({
   );
   const [columnPickerOpen, setColumnPickerOpen] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [openMenuMaterialId, setOpenMenuMaterialId] = useState<string | null>(null);
+  const [menuCoords, setMenuCoords] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuPopupRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setCategoryFilter(initialCategoryFilter);
@@ -90,6 +96,51 @@ export const MaterialListView: React.FC<MaterialListViewProps> = ({
   useEffect(() => {
     setStockFilter(initialStockFilter);
   }, [initialStockFilter]);
+
+  useEffect(() => {
+    if (!openMenuMaterialId) return;
+    const onOutside = (e: MouseEvent | TouchEvent) => {
+      const node = e.target as Node;
+      if (menuTriggerRef.current?.contains(node) || menuPopupRef.current?.contains(node)) return;
+      setOpenMenuMaterialId(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenuMaterialId(null);
+    };
+    const onScrollOrResize = () => setOpenMenuMaterialId(null);
+
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('touchstart', onOutside);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onScrollOrResize);
+    window.addEventListener('scroll', onScrollOrResize, true);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('touchstart', onOutside);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onScrollOrResize);
+      window.removeEventListener('scroll', onScrollOrResize, true);
+    };
+  }, [openMenuMaterialId]);
+
+  const toggleCardMenu = (e: React.MouseEvent<HTMLButtonElement>, materialId: string) => {
+    e.stopPropagation();
+    if (openMenuMaterialId === materialId) {
+      setOpenMenuMaterialId(null);
+      return;
+    }
+    menuTriggerRef.current = e.currentTarget;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const menuWidth = 188;
+    const estimatedHeight = 168;
+    const left = Math.max(12, Math.min(window.innerWidth - menuWidth - 12, rect.right - menuWidth));
+    const top =
+      rect.bottom + estimatedHeight > window.innerHeight - 12
+        ? Math.max(12, rect.top - estimatedHeight - 4)
+        : rect.bottom + 6;
+    setMenuCoords({ top, left });
+    setOpenMenuMaterialId(materialId);
+  };
 
   const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const categoryOrderMap = useMemo(
@@ -836,7 +887,19 @@ export const MaterialListView: React.FC<MaterialListViewProps> = ({
                         {material.materialName}
                       </h3>
                     </button>
-                    <StockHealthIndicator health={health} />
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <StockHealthIndicator health={health} />
+                      <button
+                        type="button"
+                        onClick={(e) => toggleCardMenu(e, material.id)}
+                        aria-expanded={openMenuMaterialId === material.id}
+                        aria-haspopup="menu"
+                        aria-label={`More options for ${material.materialName}`}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-800 cursor-pointer"
+                      >
+                        <MoreVertical className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
 
                   <div className="mt-3 grid grid-cols-3 gap-2 border-t border-stone-100 pt-3 text-xs dark:border-stone-800">
@@ -859,54 +922,85 @@ export const MaterialListView: React.FC<MaterialListViewProps> = ({
                       </div>
                     </div>
                   </div>
-
-                  <div className="mt-3 flex items-center justify-end gap-2 border-t border-stone-100 pt-3 dark:border-stone-800">
-                    <button
-                      type="button"
-                      onClick={() => onSelectMaterial(material.id)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
-                    >
-                      <Eye className="h-3.5 w-3.5" />
-                      <span>Details</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onOpenEditMaterial(material)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                      <span>Edit</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmAction({ type: 'archive', material })}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 px-3 py-1.5 text-xs font-medium text-amber-700 hover:bg-amber-50 dark:border-stone-700 dark:text-amber-400 dark:hover:bg-amber-950/30 cursor-pointer"
-                    >
-                      {material.status === 'Active' ? (
-                        <>
-                          <Archive className="h-3.5 w-3.5" />
-                          <span>Archive</span>
-                        </>
-                      ) : (
-                        <>
-                          <ArchiveRestore className="h-3.5 w-3.5" />
-                          <span>Restore</span>
-                        </>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmAction({ type: 'delete', material })}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-stone-700 dark:text-red-400 dark:hover:bg-red-950/30 cursor-pointer"
-                      aria-label={`Delete ${material.materialName}`}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
                 </article>
               );
             })}
           </div>
+
+          {openMenuMaterialId &&
+            typeof document !== 'undefined' &&
+            (() => {
+              const activeMaterial = filteredMaterials.find((m) => m.id === openMenuMaterialId);
+              if (!activeMaterial) return null;
+              return createPortal(
+                <div
+                  ref={menuPopupRef}
+                  role="menu"
+                  style={{ top: `${menuCoords.top}px`, left: `${menuCoords.left}px` }}
+                  className="fixed z-[80] w-47 overflow-hidden rounded-xl border border-stone-200 bg-white p-1.5 shadow-xl dark:border-stone-700 dark:bg-[#1C1B19]"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpenMenuMaterialId(null);
+                      onSelectMaterial(activeMaterial.id);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-stone-700 hover:bg-stone-100 dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
+                  >
+                    <Eye className="h-3.5 w-3.5 text-stone-500 dark:text-stone-400" aria-hidden="true" />
+                    <span>Details</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpenMenuMaterialId(null);
+                      onOpenEditMaterial(activeMaterial);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-stone-700 hover:bg-stone-100 dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
+                  >
+                    <Pencil className="h-3.5 w-3.5 text-[#9A5B25] dark:text-[#D48B4B]" aria-hidden="true" />
+                    <span>Edit</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpenMenuMaterialId(null);
+                      setConfirmAction({ type: 'archive', material: activeMaterial });
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/30 cursor-pointer"
+                  >
+                    {activeMaterial.status === 'Active' ? (
+                      <>
+                        <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Archive</span>
+                      </>
+                    ) : (
+                      <>
+                        <ArchiveRestore className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Restore</span>
+                      </>
+                    )}
+                  </button>
+                  <div className="my-1 border-t border-stone-100 dark:border-stone-800" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpenMenuMaterialId(null);
+                      setConfirmAction({ type: 'delete', material: activeMaterial });
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30 cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Delete</span>
+                  </button>
+                </div>,
+                document.body
+              );
+            })()}
         </>
       )}
 
