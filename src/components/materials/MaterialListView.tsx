@@ -803,52 +803,17 @@ export const MaterialListView: React.FC<MaterialListViewProps> = ({
                         </td>
 
                         <td className="px-4 py-3 align-middle text-right">
-                          <div className="inline-flex items-center justify-end gap-1">
-                            <button
-                              type="button"
-                              onClick={() => onSelectMaterial(material.id)}
-                              className="rounded-md p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-900 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-stone-100 cursor-pointer"
-                              title="View material details"
-                              aria-label={`View ${material.materialName}`}
-                            >
-                              <Eye className="h-4 w-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onOpenEditMaterial(material)}
-                              className="rounded-md p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-900 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-stone-100 cursor-pointer"
-                              title="Edit material"
-                              aria-label={`Edit ${material.materialName}`}
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmAction({ type: 'archive', material })}
-                              className="rounded-md p-1.5 text-stone-500 hover:bg-stone-100 hover:text-amber-700 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-amber-400 cursor-pointer"
-                              title={material.status === 'Active' ? 'Archive material' : 'Restore material'}
-                              aria-label={
-                                material.status === 'Active'
-                                  ? `Archive ${material.materialName}`
-                                  : `Restore ${material.materialName}`
-                              }
-                            >
-                              {material.status === 'Active' ? (
-                                <Archive className="h-4 w-4" />
-                              ) : (
-                                <ArchiveRestore className="h-4 w-4" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmAction({ type: 'delete', material })}
-                              className="rounded-md p-1.5 text-stone-500 hover:bg-red-50 hover:text-red-600 dark:text-stone-400 dark:hover:bg-red-950/40 dark:hover:text-red-400 cursor-pointer"
-                              title="Delete material"
-                              aria-label={`Delete ${material.materialName}`}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => toggleCardMenu(e, material.id)}
+                            aria-expanded={openMenuMaterialId === material.id}
+                            aria-haspopup="menu"
+                            aria-label={`More options for ${material.materialName}`}
+                            title="More options"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-stone-500 hover:bg-stone-100 hover:text-stone-900 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-stone-100 cursor-pointer"
+                          >
+                            <MoreVertical className="h-4 w-4" aria-hidden="true" />
+                          </button>
                         </td>
                       </tr>
                     );
