@@ -317,6 +317,7 @@ export function evaluateServerTransactionSync(params: {
   input: CreateTransactionInput;
   allowUpdatedServerStock?: boolean;
   allowNegativeStock?: boolean;
+  updatedAt?: string;
 }): TransactionConflictCheck {
   if (params.transactionAlreadyExists) {
     return { status: 'duplicate' };
@@ -345,7 +346,7 @@ export function evaluateServerTransactionSync(params: {
     [params.serverMaterial],
     [],
     params.input,
-    new Date().toISOString(),
+    params.updatedAt ?? new Date().toISOString(),
     { allowNegativeStock: params.allowNegativeStock }
   );
   if (!exec.ok) {

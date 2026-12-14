@@ -447,8 +447,21 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
 
     if (pending.materials) {
-      setMaterials(pending.materials);
-      inventoryStorage.saveMaterials(pending.materials);
+      const hasPendingMaterialWrite = pendingQueueRef.current.some(
+        (op) =>
+          (op.ownerId === user?.uid || op.ownerId === 'local') &&
+          op.status === 'pending' &&
+          (op.payload.kind === 'upsert_material' ||
+            op.payload.kind === 'archive_material' ||
+            op.payload.kind === 'delete_material' ||
+            op.payload.kind === 'record_transaction' ||
+            op.payload.kind === 'reverse_transaction')
+      );
+      if (!hasPendingMaterialWrite) {
+        setMaterials(pending.materials);
+        materialsRef.current = pending.materials;
+        inventoryStorage.saveMaterials(pending.materials);
+      }
     }
     if (pending.categories) {
       const sortedCats = sortCategoriesByPreference(pending.categories);
@@ -475,7 +488,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     deferredCloudUpdatesRef.current = {};
     setHasDeferredUpdates(false);
-  }, []);
+  }, [user?.uid]);
 
   useEffect(() => {
     if (!hasDeferredUpdates) return;
@@ -518,13 +531,46 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const result = await flushPendingSyncQueue(uid, userOps);
         const processedSet = new Set(result.processedOpIds);
         const conflictById = new Map(result.conflictOps.map((c) => [c.opId, c]));
-        updatePendingQueue((prev) =>
-          prev.flatMap((item) => {
+        const applyQueueFilter = (list: PendingSyncOperation[]) =>
+          list.flatMap((item) => {
             if (!processedSet.has(item.opId)) return [item];
             const conflict = conflictById.get(item.opId);
             return conflict ? [conflict] : [];
-          })
-        );
+          });
+        const remainingSnapshot = applyQueueFilter(pendingQueueRef.current);
+        updatePendingQueue(applyQueueFilter);
+
+        if (result.syncedMaterials.length > 0) {
+          const blockedMaterialIds = new Set<string>();
+          for (const op of remainingSnapshot) {
+            if (op.ownerId !== uid && op.ownerId !== 'local') continue;
+            if (op.payload.kind === 'upsert_material') {
+              blockedMaterialIds.add(op.payload.material.id);
+            } else if (
+              op.payload.kind === 'archive_material' ||
+              op.payload.kind === 'delete_material'
+            ) {
+              blockedMaterialIds.add(op.payload.materialId);
+            } else if (op.payload.kind === 'record_transaction') {
+              blockedMaterialIds.add(op.payload.transaction.materialId);
+            } else if (op.payload.kind === 'reverse_transaction') {
+              blockedMaterialIds.add(op.payload.materialId);
+            }
+          }
+          const syncedById = new Map(
+            result.syncedMaterials
+              .filter((m) => !blockedMaterialIds.has(m.id))
+              .map((m) => [m.id, m])
+          );
+          if (syncedById.size > 0) {
+            setMaterials((prev) => {
+              const merged = prev.map((m) => syncedById.get(m.id) ?? m);
+              materialsRef.current = merged;
+              inventoryStorage.saveMaterials(merged);
+              return merged;
+            });
+          }
+        }
 
         const nowIso = new Date().toISOString();
         setLastSyncAt(nowIso);
@@ -604,7 +650,22 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         status: 'pending',
         payload,
       };
-      updatePendingQueue((prev) => [...prev, op]);
+      updatePendingQueue((prev) => {
+        const filtered =
+          payload.kind === 'upsert_material'
+            ? prev.filter(
+                (existingOp) =>
+                  !(
+                    (existingOp.ownerId === user.uid || existingOp.ownerId === 'local') &&
+                    ((existingOp.payload.kind === 'upsert_material' &&
+                      existingOp.payload.material.id === payload.material.id) ||
+                      (existingOp.payload.kind === 'archive_material' &&
+                        existingOp.payload.materialId === payload.material.id))
+                  )
+              )
+            : prev;
+        return [...filtered, op];
+      });
       const prefs = autoSyncPrefsRef.current;
       if (
         prefs.mode === 'realtime' &&
@@ -1031,8 +1092,10 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       });
 
       inventoryStorage.saveDataCleared(false);
+      deferredCloudUpdatesRef.current.materials = undefined;
       const next = [createdMaterial, ...materialsRef.current];
       setMaterials(next);
+      materialsRef.current = next;
       inventoryStorage.saveMaterials(next);
       enqueueSyncOperation({ kind: 'upsert_material', material: createdMaterial });
 
@@ -1082,13 +1145,44 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         updatedAt: now,
       });
 
+      deferredCloudUpdatesRef.current.materials = undefined;
       const next = materialsRef.current.map((m) => (m.id === id ? updated : m));
       setMaterials(next);
+      materialsRef.current = next;
       inventoryStorage.saveMaterials(next);
+
+      let offlineBaseUpdatedAt: string | undefined;
+      if (!isOnlineRef.current) {
+        const relatedOps = pendingQueueRef.current.filter((op) => {
+          if (op.payload.kind === 'upsert_material') return op.payload.material.id === id;
+          if (op.payload.kind === 'archive_material' || op.payload.kind === 'delete_material') {
+            return op.payload.materialId === id;
+          }
+          if (op.payload.kind === 'record_transaction') {
+            return op.payload.transaction.materialId === id;
+          }
+          if (op.payload.kind === 'reverse_transaction') return op.payload.materialId === id;
+          return false;
+        });
+        const existingPendingUpsert = relatedOps.find(
+          (op) => op.status === 'pending' && op.payload.kind === 'upsert_material'
+        );
+        const hasBlockingOrConflictOp = relatedOps.some(
+          (op) => op.status === 'conflict' || op.payload.kind !== 'upsert_material'
+        );
+        if (!hasBlockingOrConflictOp) {
+          if (existingPendingUpsert && existingPendingUpsert.payload.kind === 'upsert_material') {
+            offlineBaseUpdatedAt = existingPendingUpsert.payload.baseUpdatedAt;
+          } else if (relatedOps.length === 0) {
+            offlineBaseUpdatedAt = existing.updatedAt;
+          }
+        }
+      }
+
       enqueueSyncOperation({
         kind: 'upsert_material',
         material: updated,
-        baseUpdatedAt: existing.updatedAt,
+        ...(offlineBaseUpdatedAt ? { baseUpdatedAt: offlineBaseUpdatedAt } : {}),
       });
 
       const unitCode = unitsRef.current.find((unit) => unit.id === updated.unitId)?.code ?? 'Units';
@@ -1113,8 +1207,10 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const nextStatus: 'Active' | 'Archived' = target.status === 'Active' ? 'Archived' : 'Active';
       const updated: Material = { ...target, status: nextStatus, updatedAt: now };
 
+      deferredCloudUpdatesRef.current.materials = undefined;
       const next = materialsRef.current.map((m) => (m.id === id ? updated : m));
       setMaterials(next);
+      materialsRef.current = next;
       inventoryStorage.saveMaterials(next);
       enqueueSyncOperation({
         kind: 'archive_material',
@@ -1139,8 +1235,10 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const deleteMaterial = useCallback(
     (id: string) => {
       const existing = materialsRef.current.find((m) => m.id === id);
+      deferredCloudUpdatesRef.current.materials = undefined;
       const next = materialsRef.current.filter((m) => m.id !== id);
       setMaterials(next);
+      materialsRef.current = next;
       inventoryStorage.saveMaterials(next);
       enqueueSyncOperation({ kind: 'delete_material', materialId: id });
 
@@ -1467,12 +1565,14 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       };
       const updatedMaterial = preCheck.updatedMaterial;
 
+      deferredCloudUpdatesRef.current.materials = undefined;
       const nextMaterials = materialsRef.current.map((m) =>
         m.id === updatedMaterial.id ? updatedMaterial : m
       );
       const nextTransactions = [transaction, ...transactionsRef.current];
 
       setMaterials(nextMaterials);
+      materialsRef.current = nextMaterials;
       setTransactions(nextTransactions);
       inventoryStorage.saveMaterials(nextMaterials);
       inventoryStorage.saveTransactions(nextTransactions);
@@ -1520,12 +1620,14 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
 
       const { updatedMaterial, removedTransaction } = result;
+      deferredCloudUpdatesRef.current.materials = undefined;
       const nextMaterials = materialsRef.current.map((m) =>
         m.id === updatedMaterial.id ? updatedMaterial : m
       );
       const nextTransactions = transactionsRef.current.filter((t) => t.id !== transactionId);
 
       setMaterials(nextMaterials);
+      materialsRef.current = nextMaterials;
       setTransactions(nextTransactions);
       inventoryStorage.saveMaterials(nextMaterials);
       inventoryStorage.saveTransactions(nextTransactions);
@@ -1585,6 +1687,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           currentStock: nextStock,
           updatedAt: nowIso,
         };
+        deferredCloudUpdatesRef.current.materials = undefined;
         const nextMaterials = materialsRef.current.map((m) =>
           m.id === updatedMaterial.id ? updatedMaterial : m
         );

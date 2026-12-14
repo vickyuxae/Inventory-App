@@ -741,7 +741,7 @@ export async function pushMaterialToCloud(
   uid: string,
   material: Material,
   options?: { baseUpdatedAt?: string; forceOverwrite?: boolean }
-): Promise<{ status: 'synced' } | { status: 'conflict'; reason: string }> {
+): Promise<{ status: 'synced'; updatedMaterial: Material } | { status: 'conflict'; reason: string }> {
   const path = `users/${uid}/materials/${material.id}`;
   const ref = doc(db, 'users', uid, 'materials', material.id);
   const normalized = normalizeMaterialForCloud(material);
@@ -751,7 +751,7 @@ export async function pushMaterialToCloud(
     if (!snap.exists()) {
       await setDoc(ref, toFirestoreMaterialCreate(uid, normalized));
       await syncSupplierRecord(uid, normalized.supplier);
-      return { status: 'synced' };
+      return { status: 'synced', updatedMaterial: normalized };
     }
 
     const existingServer = fromFirestoreMaterial(snap.data() as Record<string, unknown>);
@@ -791,7 +791,7 @@ export async function pushMaterialToCloud(
       updatedAt: serverTimestamp(),
     });
     await syncSupplierRecord(uid, normalized.supplier);
-    return { status: 'synced' };
+    return { status: 'synced', updatedMaterial: normalized };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -884,6 +884,7 @@ export async function executeAtomicCloudTransaction(
     queuedTransactionId: string;
     input: CreateTransactionInput;
     expectedPreviousStock?: number;
+    expectedUpdatedAt?: string;
     allowUpdatedServerStock?: boolean;
   }
 ): Promise<
@@ -911,6 +912,7 @@ export async function executeAtomicCloudTransaction(
         input: params.input,
         allowUpdatedServerStock: params.allowUpdatedServerStock,
         allowNegativeStock: inventoryStorage.getWorkshopSettings().inventoryPrefs.allowNegativeStock,
+        updatedAt: params.expectedUpdatedAt,
       });
 
       if (check.status !== 'ready') {
@@ -940,7 +942,7 @@ export async function executeAtomicCloudTransaction(
 
 export async function reverseCloudTransaction(
   uid: string,
-  params: { transactionId: string; materialId: string }
+  params: { transactionId: string; materialId: string; updatedAt?: string }
 ): Promise<{ ok: true; updatedMaterial: Material } | { ok: false; error: string }> {
   const matRef = doc(db, 'users', uid, 'materials', params.materialId);
   const txRef = doc(db, 'users', uid, 'transactions', params.transactionId);
@@ -967,7 +969,7 @@ export async function reverseCloudTransaction(
         };
       }
 
-      const nowIso = new Date().toISOString();
+      const nowIso = params.updatedAt ?? new Date().toISOString();
       tx.update(matRef, {
         currentStock: revertedStock,
         purchasePrice: serverMat.purchasePrice,
@@ -1005,6 +1007,7 @@ export async function flushPendingSyncQueue(
   remainingQueue: PendingSyncOperation[];
   conflictOps: PendingSyncOperation[];
   processedOpIds: string[];
+  syncedMaterials: Material[];
   syncedCount: number;
   duplicateCount: number;
   conflictCount: number;
@@ -1012,6 +1015,7 @@ export async function flushPendingSyncQueue(
   const remainingQueue: PendingSyncOperation[] = [];
   const conflictOps: PendingSyncOperation[] = [];
   const processedOpIds: string[] = [];
+  const syncedMaterialsMap = new Map<string, Material>();
   let syncedCount = 0;
   let duplicateCount = 0;
   let conflictCount = 0;
@@ -1061,6 +1065,7 @@ export async function flushPendingSyncQueue(
         conflictCount += 1;
       } else {
         syncedCount += 1;
+        syncedMaterialsMap.set(res.updatedMaterial.id, res.updatedMaterial);
       }
     } else if (p.kind === 'archive_material') {
       await updateMaterialStatusInCloud(uid, p.materialId, p.status, p.updatedAt);
@@ -1075,6 +1080,7 @@ export async function flushPendingSyncQueue(
         queuedTransactionId: p.transaction.id,
         input: p.input,
         expectedPreviousStock: p.expectedPreviousStock,
+        expectedUpdatedAt: p.transaction.createdAt,
       });
       processedOpIds.push(op.opId);
       if (res.status === 'duplicate') {
@@ -1092,6 +1098,7 @@ export async function flushPendingSyncQueue(
         conflictCount += 1;
       } else {
         syncedCount += 1;
+        syncedMaterialsMap.set(res.updatedMaterial.id, res.updatedMaterial);
       }
     } else if (p.kind === 'reverse_transaction') {
       const res = await reverseCloudTransaction(uid, {
@@ -1111,6 +1118,7 @@ export async function flushPendingSyncQueue(
         conflictCount += 1;
       } else {
         syncedCount += 1;
+        syncedMaterialsMap.set(res.updatedMaterial.id, res.updatedMaterial);
       }
     } else if (p.kind === 'delete_transaction') {
       await deleteTransactionFromCloud(uid, p.transactionId);
@@ -1131,7 +1139,15 @@ export async function flushPendingSyncQueue(
     }
   }
 
-  return { remainingQueue, conflictOps, processedOpIds, syncedCount, duplicateCount, conflictCount };
+  return {
+    remainingQueue,
+    conflictOps,
+    processedOpIds,
+    syncedMaterials: Array.from(syncedMaterialsMap.values()),
+    syncedCount,
+    duplicateCount,
+    conflictCount,
+  };
 }
 
 async function commitInBatches(operations: Array<(batch: ReturnType<typeof writeBatch>) => void>, pathContext: string) {

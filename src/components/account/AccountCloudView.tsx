@@ -909,7 +909,9 @@ export const AccountCloudView: React.FC = () => {
                           onClick={() => void resolveConflictRetry(op.opId)}
                           className="rounded-lg bg-[#9A5B25] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#824B1D] cursor-pointer"
                         >
-                          Re-apply on Current Cloud Stock
+                          {op.payload.kind === 'upsert_material'
+                            ? 'Keep My Edit & Overwrite Cloud'
+                            : 'Re-apply on Current Cloud Stock'}
                         </button>
                         <button
                           type="button"
