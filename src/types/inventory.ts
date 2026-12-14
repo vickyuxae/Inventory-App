@@ -37,6 +37,7 @@ export type ActiveRoute =
   | { view: 'wastage' }
   | { view: 'adjustments' }
   | { view: 'purchases' }
+  | { view: 'craftsmen' }
   | { view: 'account' }
   | { view: 'settings'; section?: SettingsSectionId };
 
@@ -87,7 +88,15 @@ export interface Material {
   updatedAt: string;
 }
 
-export type ActivityEntityType = 'material' | 'category' | 'unit' | 'transaction' | 'purchase_order';
+export type ActivityEntityType =
+  | 'material'
+  | 'category'
+  | 'unit'
+  | 'transaction'
+  | 'purchase_order'
+  | 'craftsman'
+  | 'craftsman_project'
+  | 'craftsman_material_log';
 export type ActivityActionType =
   | 'created'
   | 'updated'
@@ -180,6 +189,8 @@ export interface CreateTransactionInput {
   approvedBy?: string;
   /** Used for 'adjustment' when operator enters exact physical count instead of relative delta */
   adjustmentDirection?: 'increase' | 'decrease' | 'set';
+  /** Internal flag to avoid recursive auto-linking when called from craftsman material logger */
+  skipCraftsmanAutoLink?: boolean;
 }
 
 export type PurchaseOrderStatus =
@@ -245,6 +256,58 @@ export interface SupplierRecord {
   notes: string;
 }
 
+export type CraftsmanStatus = 'Active' | 'Inactive';
+
+export type CraftsmanWorkStatus = 'Planned' | 'In Progress' | 'Completed' | 'On Hold';
+
+export interface Craftsman {
+  id: string; // e.g. CRF-0001
+  name: string;
+  specialty: string;
+  phone: string;
+  dailyRate: number;
+  notes: string;
+  status: CraftsmanStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CraftsmanProject {
+  id: string; // e.g. WRK-0001
+  craftsmanId: string;
+  projectCode: string; // e.g. JOB-0001
+  title: string;
+  clientName: string;
+  description: string;
+  startDate: string; // YYYY-MM-DD
+  targetDate: string; // YYYY-MM-DD or ''
+  completedDate: string; // YYYY-MM-DD or ''
+  status: CraftsmanWorkStatus;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CraftsmanMaterialLog {
+  id: string; // e.g. CML-0001
+  craftsmanId: string;
+  projectId: string;
+  materialId: string;
+  materialCodeSnapshot?: string;
+  materialNameSnapshot?: string;
+  unitCodeSnapshot?: string;
+  takenDate: string; // YYYY-MM-DD
+  quantity: number;
+  returnedQuantity: number;
+  unitCost: number;
+  totalCost: number;
+  deductedFromStock: boolean;
+  linkedTransactionId?: string;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface InventorySnapshotData {
   materials: Material[];
   categories: Category[];
@@ -252,6 +315,9 @@ export interface InventorySnapshotData {
   transactions: StockTransaction[];
   activities: ActivityLog[];
   purchaseOrders?: PurchaseOrder[];
+  craftsmen?: Craftsman[];
+  craftsmanProjects?: CraftsmanProject[];
+  craftsmanMaterialLogs?: CraftsmanMaterialLog[];
 }
 
 export interface CloudBackupRecord {
@@ -264,6 +330,9 @@ export interface CloudBackupRecord {
     transactions: number;
     activities: number;
     purchaseOrders?: number;
+    craftsmen?: number;
+    craftsmanProjects?: number;
+    craftsmanMaterialLogs?: number;
   };
   snapshot: InventorySnapshotData;
   createdAt: string;
@@ -314,6 +383,12 @@ export type PendingSyncOperationPayload =
   | { kind: 'delete_transaction'; transactionId: string }
   | { kind: 'upsert_purchase_order'; purchaseOrder: PurchaseOrder }
   | { kind: 'delete_purchase_order'; purchaseOrderId: string }
+  | { kind: 'upsert_craftsman'; craftsman: Craftsman }
+  | { kind: 'delete_craftsman'; craftsmanId: string }
+  | { kind: 'upsert_craftsman_project'; project: CraftsmanProject }
+  | { kind: 'delete_craftsman_project'; projectId: string }
+  | { kind: 'upsert_craftsman_material_log'; log: CraftsmanMaterialLog }
+  | { kind: 'delete_craftsman_material_log'; logId: string }
   | { kind: 'record_activity'; activity: ActivityLog };
 
 export type NavigationTargetId =
@@ -323,6 +398,7 @@ export type NavigationTargetId =
   | 'categories'
   | 'units'
   | 'purchases'
+  | 'craftsmen'
   | 'incoming'
   | 'usage'
   | 'returns'

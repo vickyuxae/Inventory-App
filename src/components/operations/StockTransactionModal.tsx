@@ -72,7 +72,7 @@ export const StockTransactionModal: React.FC<StockTransactionModalProps> = ({
   defaultMaterialId,
   onClose,
 }) => {
-  const { materials, units, recordTransaction } = useInventory();
+  const { materials, units, craftsmen, craftsmanProjects, recordTransaction } = useInventory();
   const { workshopSettings } = useSettings();
   const activeMaterials = useMemo(() => materials.filter((m) => m.status === 'Active'), [materials]);
   const unitMap = useMemo(() => new Map(units.map((u) => [u.id, u])), [units]);
@@ -629,6 +629,7 @@ export const StockTransactionModal: React.FC<StockTransactionModalProps> = ({
                     <input
                       id="tx-ref"
                       type="text"
+                      list={mode === 'usage' ? 'tx-jobs-list' : undefined}
                       placeholder={
                         mode === 'incoming'
                           ? 'e.g. PO-2026-125'
@@ -646,6 +647,13 @@ export const StockTransactionModal: React.FC<StockTransactionModalProps> = ({
                       onChange={(e) => setReference(e.target.value)}
                       className={inputBase}
                     />
+                    {mode === 'usage' && craftsmanProjects.length > 0 && (
+                      <datalist id="tx-jobs-list">
+                        {craftsmanProjects.map((p) => (
+                          <option key={p.id} value={`${p.projectCode} · ${p.title}`} />
+                        ))}
+                      </datalist>
+                    )}
                   </div>
 
                   <div>
@@ -722,18 +730,30 @@ export const StockTransactionModal: React.FC<StockTransactionModalProps> = ({
                         ))}
                       </select>
                     ) : (
-                      <input
-                        id="tx-counterparty"
-                        type="text"
-                        placeholder={
-                          mode === 'incoming' || returnDirection === 'return_to_supplier'
-                            ? 'Supplier name'
-                            : 'Name or bay'
-                        }
-                        value={counterparty}
-                        onChange={(e) => setCounterparty(e.target.value)}
-                        className={inputBase}
-                      />
+                      <>
+                        <input
+                          id="tx-counterparty"
+                          type="text"
+                          list={mode === 'usage' ? 'tx-craftsmen-list' : undefined}
+                          placeholder={
+                            mode === 'incoming' || returnDirection === 'return_to_supplier'
+                              ? 'Supplier name'
+                              : mode === 'usage'
+                              ? 'Craftsman / carpenter name'
+                              : 'Name or bay'
+                          }
+                          value={counterparty}
+                          onChange={(e) => setCounterparty(e.target.value)}
+                          className={inputBase}
+                        />
+                        {mode === 'usage' && craftsmen.length > 0 && (
+                          <datalist id="tx-craftsmen-list">
+                            {craftsmen.map((c) => (
+                              <option key={c.id} value={c.name} />
+                            ))}
+                          </datalist>
+                        )}
+                      </>
                     )}
                   </div>
 
@@ -754,8 +774,13 @@ export const StockTransactionModal: React.FC<StockTransactionModalProps> = ({
 
                 {mode === 'usage' && (
                   <div className="space-y-3 rounded-lg border border-stone-200 bg-stone-50/70 p-3.5 dark:border-stone-800 dark:bg-[#171614]">
-                    <div className="text-xs font-semibold text-stone-700 dark:text-stone-300">
-                      Workshop Job &amp; Consumption Details
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-xs font-semibold text-stone-700 dark:text-stone-300">
+                        Workshop Job &amp; Consumption Details
+                      </div>
+                      <span className="text-[11px] text-[#9A5B25] dark:text-[#D48B4B]">
+                        Auto-syncs to Craftsmen, Works &amp; Date Log
+                      </span>
                     </div>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>
@@ -765,11 +790,19 @@ export const StockTransactionModal: React.FC<StockTransactionModalProps> = ({
                         <input
                           id="tx-project"
                           type="text"
+                          list="tx-project-titles-list"
                           placeholder="e.g. Executive Oak Desk Batch"
                           value={projectName}
                           onChange={(e) => setProjectName(e.target.value)}
                           className={inputBase}
                         />
+                        {craftsmanProjects.length > 0 && (
+                          <datalist id="tx-project-titles-list">
+                            {craftsmanProjects.map((p) => (
+                              <option key={p.id} value={p.title} />
+                            ))}
+                          </datalist>
+                        )}
                       </div>
                       <div>
                         <label htmlFor="tx-approved-by" className="block text-xs font-medium text-stone-700 dark:text-stone-300">

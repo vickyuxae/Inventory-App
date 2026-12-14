@@ -28,6 +28,7 @@ import {
   Sun,
   Trash2,
   UserCircle2,
+  Users,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -68,6 +69,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     units,
     transactions,
     purchaseOrders,
+    craftsmen,
     isOnline,
     autoSyncPrefs,
     updateAutoSyncPrefs,
@@ -192,6 +194,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       | 'returns'
       | 'wastage'
       | 'adjustments'
+      | 'craftsmen'
       | 'account'
       | 'settings';
     label: string;
@@ -270,6 +273,13 @@ export const AppShell: React.FC<AppShellProps> = ({
       icon: ClipboardCheck,
       isActive: route.view === 'adjustments',
       count: txCounts.adjustments,
+    },
+    {
+      id: 'craftsmen',
+      label: 'Craftsmen & Works',
+      icon: Users,
+      isActive: route.view === 'craftsmen',
+      count: craftsmen.length,
     },
   ];
 

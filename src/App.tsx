@@ -4,6 +4,7 @@ import { MigrationModal } from './components/account/MigrationModal';
 import { CategoryManagerView } from './components/categories/CategoryManagerView';
 import { BarcodeScannerModal } from './components/common/BarcodeScannerModal';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { CraftsmenWorkspaceView } from './components/craftsmen/CraftsmenWorkspaceView';
 import { DashboardView } from './components/dashboard/DashboardView';
 import { AppShell } from './components/layout/AppShell';
 import { MaterialDetailView } from './components/materials/MaterialDetailView';
@@ -43,6 +44,7 @@ const VALID_VIEWS = new Set([
   'returns',
   'wastage',
   'adjustments',
+  'craftsmen',
   'account',
   'settings',
 ]);
@@ -143,6 +145,7 @@ function InventoryWorkspace() {
     if (route.view === 'returns') return [root, 'Stock Operations', 'Material Returns'];
     if (route.view === 'wastage') return [root, 'Stock Operations', 'Wastage'];
     if (route.view === 'adjustments') return [root, 'Stock Operations', 'Stock Adjustments'];
+    if (route.view === 'craftsmen') return [root, 'Craftsmen & Works'];
     if (route.view === 'account') return [root, 'Account & Cloud Sync'];
     if (route.view === 'settings') return [root, 'Workshop Settings'];
     const mat = materials.find((m) => m.id === route.materialId);
@@ -213,6 +216,8 @@ function InventoryWorkspace() {
           onSelectMaterial={(id) => handleSelectMaterial(id, route.view as ReturnView)}
         />
       )}
+
+      {route.view === 'craftsmen' && <CraftsmenWorkspaceView />}
 
       {route.view === 'account' && <AccountCloudView />}
 

@@ -15,6 +15,9 @@ import {
   ActivityLog,
   AutoSyncPreferences,
   Category,
+  Craftsman,
+  CraftsmanMaterialLog,
+  CraftsmanProject,
   DocumentCounterState,
   DocumentSeriesKey,
   InventorySnapshotData,
@@ -58,6 +61,10 @@ const KEYS = {
   AUTO_SYNC_PREFS: 'fwim_v1_auto_sync_prefs',
   CATEGORY_ORDER: 'fwim_v1_category_order',
   UNIT_ORDER: 'fwim_v1_unit_order',
+  CRAFTSMEN: 'fwim_v1_craftsmen',
+  CRAFTSMAN_PROJECTS: 'fwim_v1_craftsman_projects',
+  CRAFTSMAN_MATERIAL_LOGS: 'fwim_v1_craftsman_material_logs',
+  SYNCED_USAGE_TX_IDS: 'fwim_v1_synced_usage_tx_ids',
 } as const;
 
 export const DEFAULT_AUTO_SYNC_PREFS: AutoSyncPreferences = {
@@ -268,6 +275,27 @@ export const inventoryStorage = {
   },
   savePurchaseOrders(orders: PurchaseOrder[]): void {
     writeJSON(KEYS.PURCHASE_ORDERS, orders);
+  },
+
+  getCraftsmen(): Craftsman[] {
+    return readJSON<Craftsman[]>(KEYS.CRAFTSMEN, []);
+  },
+  saveCraftsmen(craftsmen: Craftsman[]): void {
+    writeJSON(KEYS.CRAFTSMEN, craftsmen);
+  },
+
+  getCraftsmanProjects(): CraftsmanProject[] {
+    return readJSON<CraftsmanProject[]>(KEYS.CRAFTSMAN_PROJECTS, []);
+  },
+  saveCraftsmanProjects(projects: CraftsmanProject[]): void {
+    writeJSON(KEYS.CRAFTSMAN_PROJECTS, projects);
+  },
+
+  getCraftsmanMaterialLogs(): CraftsmanMaterialLog[] {
+    return readJSON<CraftsmanMaterialLog[]>(KEYS.CRAFTSMAN_MATERIAL_LOGS, []);
+  },
+  saveCraftsmanMaterialLogs(logs: CraftsmanMaterialLog[]): void {
+    writeJSON(KEYS.CRAFTSMAN_MATERIAL_LOGS, logs);
   },
 
   getTheme(): ThemeMode {
@@ -511,6 +539,10 @@ export const inventoryStorage = {
         KEYS.TEAM_MEMBERS,
         KEYS.LAST_BACKUP_AT,
         KEYS.DATA_CLEARED,
+        KEYS.CRAFTSMEN,
+        KEYS.CRAFTSMAN_PROJECTS,
+        KEYS.CRAFTSMAN_MATERIAL_LOGS,
+        KEYS.SYNCED_USAGE_TX_IDS,
       ];
       for (const key of keysToClear) {
         window.localStorage.removeItem(key);
@@ -518,6 +550,16 @@ export const inventoryStorage = {
     } catch {
       // Ignore storage access errors
     }
+  },
+
+  getSyncedUsageTxIds(): string[] {
+    if (typeof window === 'undefined') return [];
+    return readJSONOptional<string[]>(KEYS.SYNCED_USAGE_TX_IDS) ?? [];
+  },
+
+  saveSyncedUsageTxIds(ids: string[]): void {
+    if (typeof window === 'undefined') return;
+    writeJSON(KEYS.SYNCED_USAGE_TX_IDS, Array.from(new Set(ids)));
   },
 };
 
@@ -561,6 +603,54 @@ export function generateNextPurchaseOrderId(orders: PurchaseOrder[]): string {
     }
   }
   return `PO-REC-${String(maxNum + 1).padStart(4, '0')}`;
+}
+
+export function generateNextCraftsmanId(craftsmen: Craftsman[]): string {
+  let maxNum = 0;
+  for (const c of craftsmen) {
+    const match = c.id.match(/^CRF-(\d+)$/);
+    if (match) {
+      const num = parseInt(match[1], 10);
+      if (num > maxNum) maxNum = num;
+    }
+  }
+  return `CRF-${String(maxNum + 1).padStart(4, '0')}`;
+}
+
+export function generateNextCraftsmanProjectId(projects: CraftsmanProject[]): string {
+  let maxNum = 0;
+  for (const p of projects) {
+    const match = p.id.match(/^WRK-(\d+)$/);
+    if (match) {
+      const num = parseInt(match[1], 10);
+      if (num > maxNum) maxNum = num;
+    }
+  }
+  return `WRK-${String(maxNum + 1).padStart(4, '0')}`;
+}
+
+export function generateNextProjectCode(projects: CraftsmanProject[]): string {
+  let maxNum = 0;
+  for (const p of projects) {
+    const match = p.projectCode.match(/^JOB-(\d+)$/);
+    if (match) {
+      const num = parseInt(match[1], 10);
+      if (num > maxNum) maxNum = num;
+    }
+  }
+  return `JOB-${String(maxNum + 1).padStart(4, '0')}`;
+}
+
+export function generateNextCraftsmanMaterialLogId(logs: CraftsmanMaterialLog[]): string {
+  let maxNum = 0;
+  for (const l of logs) {
+    const match = l.id.match(/^CML-(\d+)$/);
+    if (match) {
+      const num = parseInt(match[1], 10);
+      if (num > maxNum) maxNum = num;
+    }
+  }
+  return `CML-${String(maxNum + 1).padStart(4, '0')}`;
 }
 
 export function formatCurrency(value: number, settingsOverride?: WorkshopSettings): string {

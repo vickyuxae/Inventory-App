@@ -1,6 +1,9 @@
 import {
   ActivityLog,
   Category,
+  Craftsman,
+  CraftsmanMaterialLog,
+  CraftsmanProject,
   CreateTransactionInput,
   InventoryExportBundle,
   InventorySnapshotData,
@@ -30,6 +33,12 @@ export interface ImportMergePlan {
   skippedActivities: number;
   newPurchaseOrders: PurchaseOrder[];
   skippedPurchaseOrders: number;
+  newCraftsmen: Craftsman[];
+  skippedCraftsmen: number;
+  newCraftsmanProjects: CraftsmanProject[];
+  skippedCraftsmanProjects: number;
+  newCraftsmanMaterialLogs: CraftsmanMaterialLog[];
+  skippedCraftsmanMaterialLogs: number;
   merged: InventorySnapshotData;
 }
 
@@ -88,6 +97,9 @@ export function validateExportBundle(raw: unknown): ImportValidationResult {
   const transactionsRaw = dataCandidate.transactions ?? [];
   const activitiesRaw = dataCandidate.activities ?? [];
   const purchaseOrdersRaw = dataCandidate.purchaseOrders ?? [];
+  const craftsmenRaw = dataCandidate.craftsmen ?? [];
+  const craftsmanProjectsRaw = dataCandidate.craftsmanProjects ?? [];
+  const craftsmanMaterialLogsRaw = dataCandidate.craftsmanMaterialLogs ?? [];
 
   if (!Array.isArray(materialsRaw) || !Array.isArray(categoriesRaw) || !Array.isArray(unitsRaw)) {
     return {
@@ -178,6 +190,13 @@ export function validateExportBundle(raw: unknown): ImportValidationResult {
       transactions: transactionsRaw as StockTransaction[],
       activities: activitiesRaw as ActivityLog[],
       purchaseOrders: Array.isArray(purchaseOrdersRaw) ? (purchaseOrdersRaw as PurchaseOrder[]) : [],
+      craftsmen: Array.isArray(craftsmenRaw) ? (craftsmenRaw as Craftsman[]) : [],
+      craftsmanProjects: Array.isArray(craftsmanProjectsRaw)
+        ? (craftsmanProjectsRaw as CraftsmanProject[])
+        : [],
+      craftsmanMaterialLogs: Array.isArray(craftsmanMaterialLogsRaw)
+        ? (craftsmanMaterialLogsRaw as CraftsmanMaterialLog[])
+        : [],
     },
     ...(obj.workshopSettings && typeof obj.workshopSettings === 'object'
       ? { workshopSettings: obj.workshopSettings as InventoryExportBundle['workshopSettings'] }
@@ -280,6 +299,52 @@ export function planNonOverwritingImport(
     }
   }
 
+  const existingCraftsmanIds = new Set((current.craftsmen ?? []).map((c) => c.id));
+  const newCraftsmen: Craftsman[] = [];
+  let skippedCraftsmen = 0;
+  for (const c of incoming.craftsmen ?? []) {
+    if (existingCraftsmanIds.has(c.id) || !isValidFirestoreId(c.id)) {
+      skippedCraftsmen += 1;
+    } else {
+      existingCraftsmanIds.add(c.id);
+      newCraftsmen.push(c);
+    }
+  }
+
+  const existingProjectIds = new Set((current.craftsmanProjects ?? []).map((p) => p.id));
+  const newCraftsmanProjects: CraftsmanProject[] = [];
+  let skippedCraftsmanProjects = 0;
+  for (const p of incoming.craftsmanProjects ?? []) {
+    if (
+      existingProjectIds.has(p.id) ||
+      !isValidFirestoreId(p.id) ||
+      !existingCraftsmanIds.has(p.craftsmanId)
+    ) {
+      skippedCraftsmanProjects += 1;
+    } else {
+      existingProjectIds.add(p.id);
+      newCraftsmanProjects.push(p);
+    }
+  }
+
+  const existingLogIds = new Set((current.craftsmanMaterialLogs ?? []).map((l) => l.id));
+  const newCraftsmanMaterialLogs: CraftsmanMaterialLog[] = [];
+  let skippedCraftsmanMaterialLogs = 0;
+  for (const l of incoming.craftsmanMaterialLogs ?? []) {
+    if (
+      existingLogIds.has(l.id) ||
+      !isValidFirestoreId(l.id) ||
+      !existingCraftsmanIds.has(l.craftsmanId) ||
+      !existingProjectIds.has(l.projectId) ||
+      !isValidFirestoreId(l.materialId)
+    ) {
+      skippedCraftsmanMaterialLogs += 1;
+    } else {
+      existingLogIds.add(l.id);
+      newCraftsmanMaterialLogs.push(l);
+    }
+  }
+
   return {
     newCategories,
     skippedCategories,
@@ -293,6 +358,12 @@ export function planNonOverwritingImport(
     skippedActivities,
     newPurchaseOrders,
     skippedPurchaseOrders,
+    newCraftsmen,
+    skippedCraftsmen,
+    newCraftsmanProjects,
+    skippedCraftsmanProjects,
+    newCraftsmanMaterialLogs,
+    skippedCraftsmanMaterialLogs,
     merged: {
       categories: [...current.categories, ...newCategories],
       units: [...current.units, ...newUnits],
@@ -300,6 +371,12 @@ export function planNonOverwritingImport(
       transactions: [...newTransactions, ...current.transactions],
       activities: [...newActivities, ...current.activities].slice(0, 100),
       purchaseOrders: [...newPurchaseOrders, ...(current.purchaseOrders ?? [])],
+      craftsmen: [...newCraftsmen, ...(current.craftsmen ?? [])],
+      craftsmanProjects: [...newCraftsmanProjects, ...(current.craftsmanProjects ?? [])],
+      craftsmanMaterialLogs: [
+        ...newCraftsmanMaterialLogs,
+        ...(current.craftsmanMaterialLogs ?? []),
+      ],
     },
   };
 }

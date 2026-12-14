@@ -179,7 +179,7 @@
       "properties": {
         "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
         "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "entityType": { "type": "string", "enum": ["material", "category", "unit", "transaction", "purchase_order"] },
+        "entityType": { "type": "string", "enum": ["material", "category", "unit", "transaction", "purchase_order", "craftsman", "craftsman_project", "craftsman_material_log"] },
         "entityId": { "type": "string", "maxLength": 128 },
         "entityLabel": { "type": "string", "maxLength": 300 },
         "action": {
@@ -314,6 +314,78 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "ownerId", "poNumber", "orderDate", "supplierName", "status", "items", "totalAmount", "createdAt", "updatedAt"]
+    },
+    "Craftsman": {
+      "title": "Craftsman / Carpenter",
+      "description": "Workshop craftsman or carpenter profile for tracking assigned works and date-wise raw materials taken.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "specialty": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "dailyRate": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["Active", "Inactive"] },
+        "clientCreatedAt": { "type": "string", "maxLength": 64 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "status", "createdAt", "updatedAt"]
+    },
+    "CraftsmanProject": {
+      "title": "Craftsman Work / Project",
+      "description": "Furniture job or project assigned to a craftsman/carpenter with timeline dates and status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "craftsmanId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "projectCode": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "clientName": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "startDate": { "type": "string", "maxLength": 32 },
+        "targetDate": { "type": "string", "maxLength": 32 },
+        "completedDate": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["Planned", "In Progress", "Completed", "On Hold"] },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "clientCreatedAt": { "type": "string", "maxLength": 64 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "craftsmanId", "projectCode", "title", "startDate", "status", "createdAt", "updatedAt"]
+    },
+    "CraftsmanMaterialLog": {
+      "title": "Craftsman Date-Wise Raw Material Log",
+      "description": "Date-stamped record of raw materials taken by a craftsman for a specific work/project.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "craftsmanId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "projectId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "materialId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "materialCodeSnapshot": { "type": "string", "maxLength": 64 },
+        "materialNameSnapshot": { "type": "string", "maxLength": 200 },
+        "unitCodeSnapshot": { "type": "string", "maxLength": 32 },
+        "takenDate": { "type": "string", "maxLength": 32 },
+        "quantity": { "type": "number" },
+        "returnedQuantity": { "type": "number" },
+        "unitCost": { "type": "number" },
+        "totalCost": { "type": "number" },
+        "deductedFromStock": { "type": "boolean" },
+        "linkedTransactionId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "clientCreatedAt": { "type": "string", "maxLength": 64 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "craftsmanId", "projectId", "materialId", "takenDate", "quantity", "unitCost", "totalCost", "deductedFromStock", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -372,6 +444,18 @@
     "/users/{userId}/purchaseOrders/{purchaseOrderId}": {
       "schema": { "$ref": "#/entities/PurchaseOrder" },
       "description": "Workshop purchase orders and fulfillment status."
+    },
+    "/users/{userId}/craftsmen/{craftsmanId}": {
+      "schema": { "$ref": "#/entities/Craftsman" },
+      "description": "Workshop craftsmen and carpenters directory."
+    },
+    "/users/{userId}/craftsmanProjects/{projectId}": {
+      "schema": { "$ref": "#/entities/CraftsmanProject" },
+      "description": "Works and projects assigned to workshop craftsmen."
+    },
+    "/users/{userId}/craftsmanMaterialLogs/{logId}": {
+      "schema": { "$ref": "#/entities/CraftsmanMaterialLog" },
+      "description": "Date-wise raw material records taken by craftsmen for assigned works."
     }
   }
 }

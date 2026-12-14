@@ -20,7 +20,16 @@ export function useNavigationDeleteSpec(
   target: NavigationTargetId,
   materialId?: string
 ): NavigationDeleteSpec {
-  const { materials, categories, units, transactions, purchaseOrders } = useInventory();
+  const {
+    materials,
+    categories,
+    units,
+    transactions,
+    purchaseOrders,
+    craftsmen,
+    craftsmanProjects,
+    craftsmanMaterialLogs,
+  } = useInventory();
 
   const usedCategoryIds = new Set(materials.map((m) => m.categoryId));
   const unusedCategoriesCount = categories.filter((c) => !usedCategoryIds.has(c.id)).length;
@@ -36,12 +45,16 @@ export function useNavigationDeleteSpec(
   const wastageCount = transactions.filter((t) => t.type === 'wastage').length;
   const adjustmentsCount = transactions.filter((t) => t.type === 'adjustment').length;
 
+  const craftsmenTotalCount =
+    craftsmen.length + craftsmanProjects.length + craftsmanMaterialLogs.length;
+
   const totalAllCount =
     materials.length +
     categories.length +
     units.length +
     transactions.length +
-    purchaseOrders.length;
+    purchaseOrders.length +
+    craftsmenTotalCount;
 
   switch (target) {
     case 'dashboard':
@@ -175,6 +188,17 @@ export function useNavigationDeleteSpec(
         confirmLabel: 'Delete',
         itemCount: adjustmentsCount,
         hasAnyData: adjustmentsCount > 0,
+      };
+    case 'craftsmen':
+      return {
+        target,
+        navLabel: 'Craftsmen & Works',
+        deleteMenuLabel: 'Delete Craftsmen Data',
+        confirmTitle: 'Delete All Craftsmen, Works & Date Logs',
+        confirmMessage: `Delete ${craftsmen.length} craftsman record(s), ${craftsmanProjects.length} assigned work(s), and ${craftsmanMaterialLogs.length} date-wise material log(s)? Existing materials and categories will not be removed.`,
+        confirmLabel: 'Delete',
+        itemCount: craftsmenTotalCount,
+        hasAnyData: craftsmenTotalCount > 0,
       };
     case 'settings':
       return {

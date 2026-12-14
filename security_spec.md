@@ -8,6 +8,7 @@
 5. Document IDs must match `^[a-zA-Z0-9_\-]+$` and stay within 128 characters.
 6. Client-supplied timestamps cannot spoof Firestore audit timestamps (`createdAt == request.time`, `updatedAt == request.time`).
 7. Creating a `StockTransaction` requires the referenced `Material` document to exist in `/users/{userId}/materials/{materialId}` (`existsAfter` / `exists` consistency).
+8. Creating or updating a `CraftsmanProject` requires the referenced `Craftsman` document to exist (`existsAfter`), and creating or updating a `CraftsmanMaterialLog` requires both the referenced `Craftsman` and `CraftsmanProject` to exist (`existsAfter`) with strictly positive quantities and non-negative unit/total costs.
 
 ## 2. Dirty Dozen Adversarial Payloads (Must All Return PERMISSION_DENIED)
 1. **Cross-Tenant Read**: User B attempts `get(/users/USER_A/materials/MAT-0001)` -> Denied (`userId != request.auth.uid`).

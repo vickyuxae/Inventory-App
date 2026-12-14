@@ -22,6 +22,10 @@ import {
   AppCloudSettings,
   Category,
   CloudBackupRecord,
+  Craftsman,
+  CraftsmanMaterialLog,
+  CraftsmanProject,
+  CraftsmanWorkStatus,
   CreateTransactionInput,
   DocumentNumberingSettings,
   DocumentSeriesKey,
@@ -232,6 +236,82 @@ function fromFirestoreActivity(data: Record<string, unknown>): ActivityLog {
   };
 }
 
+function fromFirestoreCraftsman(data: Record<string, unknown>): Craftsman {
+  const created = tsToIso(data.clientCreatedAt ?? data.createdAt);
+  const updated = tsToIso(data.clientUpdatedAt ?? data.updatedAt, created);
+  return {
+    id: String(data.id),
+    name: String(data.name ?? ''),
+    specialty: String(data.specialty ?? ''),
+    phone: String(data.phone ?? ''),
+    dailyRate: Math.max(0, Number(data.dailyRate ?? 0)),
+    notes: String(data.notes ?? ''),
+    status: data.status === 'Inactive' ? 'Inactive' : 'Active',
+    createdAt: created,
+    updatedAt: updated,
+  };
+}
+
+function fromFirestoreCraftsmanProject(data: Record<string, unknown>): CraftsmanProject {
+  const created = tsToIso(data.clientCreatedAt ?? data.createdAt);
+  const updated = tsToIso(data.clientUpdatedAt ?? data.updatedAt, created);
+  const statusRaw = String(data.status ?? 'In Progress');
+  const status: CraftsmanWorkStatus =
+    statusRaw === 'Planned' ||
+    statusRaw === 'In Progress' ||
+    statusRaw === 'Completed' ||
+    statusRaw === 'On Hold'
+      ? statusRaw
+      : 'In Progress';
+  return {
+    id: String(data.id),
+    craftsmanId: String(data.craftsmanId ?? ''),
+    projectCode: String(data.projectCode ?? ''),
+    title: String(data.title ?? ''),
+    clientName: String(data.clientName ?? ''),
+    description: String(data.description ?? ''),
+    startDate: String(data.startDate ?? ''),
+    targetDate: String(data.targetDate ?? ''),
+    completedDate: String(data.completedDate ?? ''),
+    status,
+    notes: String(data.notes ?? ''),
+    createdAt: created,
+    updatedAt: updated,
+  };
+}
+
+function fromFirestoreCraftsmanMaterialLog(data: Record<string, unknown>): CraftsmanMaterialLog {
+  const created = tsToIso(data.clientCreatedAt ?? data.createdAt);
+  const updated = tsToIso(data.clientUpdatedAt ?? data.updatedAt, created);
+  return {
+    id: String(data.id),
+    craftsmanId: String(data.craftsmanId ?? ''),
+    projectId: String(data.projectId ?? ''),
+    materialId: String(data.materialId ?? ''),
+    ...(typeof data.materialCodeSnapshot === 'string' && data.materialCodeSnapshot
+      ? { materialCodeSnapshot: data.materialCodeSnapshot }
+      : {}),
+    ...(typeof data.materialNameSnapshot === 'string' && data.materialNameSnapshot
+      ? { materialNameSnapshot: data.materialNameSnapshot }
+      : {}),
+    ...(typeof data.unitCodeSnapshot === 'string' && data.unitCodeSnapshot
+      ? { unitCodeSnapshot: data.unitCodeSnapshot }
+      : {}),
+    takenDate: String(data.takenDate ?? ''),
+    quantity: Math.max(0, Number(data.quantity ?? 0)),
+    returnedQuantity: Math.max(0, Number(data.returnedQuantity ?? 0)),
+    unitCost: Math.max(0, Number(data.unitCost ?? 0)),
+    totalCost: Math.max(0, Number(data.totalCost ?? 0)),
+    deductedFromStock: Boolean(data.deductedFromStock),
+    ...(typeof data.linkedTransactionId === 'string' && data.linkedTransactionId
+      ? { linkedTransactionId: data.linkedTransactionId }
+      : {}),
+    notes: String(data.notes ?? ''),
+    createdAt: created,
+    updatedAt: updated,
+  };
+}
+
 function fromFirestoreBackup(data: Record<string, unknown>): CloudBackupRecord {
   const snapshotRaw = (data.snapshot ?? {}) as Partial<InventorySnapshotData>;
   const countsRaw = (data.summaryCounts ?? {}) as Partial<CloudBackupRecord['summaryCounts']>;
@@ -247,6 +327,13 @@ function fromFirestoreBackup(data: Record<string, unknown>): CloudBackupRecord {
       ...(countsRaw.purchaseOrders !== undefined
         ? { purchaseOrders: Number(countsRaw.purchaseOrders) }
         : {}),
+      ...(countsRaw.craftsmen !== undefined ? { craftsmen: Number(countsRaw.craftsmen) } : {}),
+      ...(countsRaw.craftsmanProjects !== undefined
+        ? { craftsmanProjects: Number(countsRaw.craftsmanProjects) }
+        : {}),
+      ...(countsRaw.craftsmanMaterialLogs !== undefined
+        ? { craftsmanMaterialLogs: Number(countsRaw.craftsmanMaterialLogs) }
+        : {}),
     },
     snapshot: {
       materials: Array.isArray(snapshotRaw.materials) ? snapshotRaw.materials : [],
@@ -255,6 +342,13 @@ function fromFirestoreBackup(data: Record<string, unknown>): CloudBackupRecord {
       transactions: Array.isArray(snapshotRaw.transactions) ? snapshotRaw.transactions : [],
       activities: Array.isArray(snapshotRaw.activities) ? snapshotRaw.activities : [],
       purchaseOrders: Array.isArray(snapshotRaw.purchaseOrders) ? snapshotRaw.purchaseOrders : [],
+      craftsmen: Array.isArray(snapshotRaw.craftsmen) ? snapshotRaw.craftsmen : [],
+      craftsmanProjects: Array.isArray(snapshotRaw.craftsmanProjects)
+        ? snapshotRaw.craftsmanProjects
+        : [],
+      craftsmanMaterialLogs: Array.isArray(snapshotRaw.craftsmanMaterialLogs)
+        ? snapshotRaw.craftsmanMaterialLogs
+        : [],
     },
     createdAt: tsToIso(data.clientCreatedAt ?? data.createdAt),
   };
@@ -398,6 +492,69 @@ function toFirestoreActivityCreate(uid: string, act: ActivityLog) {
   };
 }
 
+function toFirestoreCraftsmanCreate(uid: string, c: Craftsman) {
+  return {
+    id: c.id,
+    ownerId: uid,
+    name: c.name.trim().slice(0, 120) || 'Craftsman',
+    specialty: (c.specialty ?? '').trim().slice(0, 120),
+    phone: (c.phone ?? '').trim().slice(0, 40),
+    dailyRate: Math.max(0, Number(c.dailyRate) || 0),
+    notes: (c.notes ?? '').trim().slice(0, 1000),
+    status: c.status === 'Inactive' ? 'Inactive' : 'Active',
+    clientCreatedAt: c.createdAt,
+    clientUpdatedAt: c.updatedAt,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+}
+
+function toFirestoreCraftsmanProjectCreate(uid: string, p: CraftsmanProject) {
+  return {
+    id: p.id,
+    ownerId: uid,
+    craftsmanId: p.craftsmanId,
+    projectCode: p.projectCode.trim().slice(0, 64) || p.id,
+    title: p.title.trim().slice(0, 200) || 'Untitled Work',
+    clientName: (p.clientName ?? '').trim().slice(0, 160),
+    description: (p.description ?? '').trim().slice(0, 2000),
+    startDate: p.startDate.slice(0, 32),
+    targetDate: (p.targetDate ?? '').slice(0, 32),
+    completedDate: (p.completedDate ?? '').slice(0, 32),
+    status: p.status,
+    notes: (p.notes ?? '').trim().slice(0, 2000),
+    clientCreatedAt: p.createdAt,
+    clientUpdatedAt: p.updatedAt,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+}
+
+function toFirestoreCraftsmanMaterialLogCreate(uid: string, l: CraftsmanMaterialLog) {
+  return {
+    id: l.id,
+    ownerId: uid,
+    craftsmanId: l.craftsmanId,
+    projectId: l.projectId,
+    materialId: l.materialId,
+    ...(l.materialCodeSnapshot ? { materialCodeSnapshot: l.materialCodeSnapshot.slice(0, 64) } : {}),
+    ...(l.materialNameSnapshot ? { materialNameSnapshot: l.materialNameSnapshot.slice(0, 200) } : {}),
+    ...(l.unitCodeSnapshot ? { unitCodeSnapshot: l.unitCodeSnapshot.slice(0, 32) } : {}),
+    takenDate: l.takenDate.slice(0, 32),
+    quantity: Math.max(0.0001, Number(l.quantity) || 0),
+    returnedQuantity: Math.max(0, Number(l.returnedQuantity) || 0),
+    unitCost: Math.max(0, Number(l.unitCost) || 0),
+    totalCost: Math.max(0, Number(l.totalCost) || 0),
+    deductedFromStock: Boolean(l.deductedFromStock),
+    ...(l.linkedTransactionId ? { linkedTransactionId: l.linkedTransactionId.slice(0, 128) } : {}),
+    notes: (l.notes ?? '').trim().slice(0, 2000),
+    clientCreatedAt: l.createdAt,
+    clientUpdatedAt: l.updatedAt,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+}
+
 async function syncSupplierRecord(uid: string, supplierName: string): Promise<void> {
   const trimmed = supplierName.trim().slice(0, 160);
   if (!trimmed) return;
@@ -524,6 +681,9 @@ export async function fetchCloudSnapshot(uid: string): Promise<{
     materials,
     transactions,
     purchaseOrders,
+    craftsmen,
+    craftsmanProjects,
+    craftsmanMaterialLogs,
     activities,
     backups,
     settingsDocs,
@@ -533,6 +693,9 @@ export async function fetchCloudSnapshot(uid: string): Promise<{
     loadCol('materials', 500, fromFirestoreMaterial),
     loadCol('transactions', 500, fromFirestoreTransaction),
     loadCol('purchaseOrders', 250, fromFirestorePurchaseOrder),
+    loadCol('craftsmen', 250, fromFirestoreCraftsman),
+    loadCol('craftsmanProjects', 500, fromFirestoreCraftsmanProject),
+    loadCol('craftsmanMaterialLogs', 1000, fromFirestoreCraftsmanMaterialLog),
     loadCol('activities', 100, fromFirestoreActivity),
     loadCol('backups', 30, fromFirestoreBackup),
     loadCol('settings', 5, (d): AppCloudSettings => ({
@@ -546,11 +709,24 @@ export async function fetchCloudSnapshot(uid: string): Promise<{
   materials.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   transactions.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   purchaseOrders.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  craftsmen.sort((a, b) => a.name.localeCompare(b.name));
+  craftsmanProjects.sort((a, b) => b.startDate.localeCompare(a.startDate) || b.createdAt.localeCompare(a.createdAt));
+  craftsmanMaterialLogs.sort((a, b) => b.takenDate.localeCompare(a.takenDate) || b.createdAt.localeCompare(a.createdAt));
   activities.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
   backups.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   return {
-    snapshot: { categories, units, materials, transactions, activities, purchaseOrders },
+    snapshot: {
+      categories,
+      units,
+      materials,
+      transactions,
+      activities,
+      purchaseOrders,
+      craftsmen,
+      craftsmanProjects,
+      craftsmanMaterialLogs,
+    },
     backups,
     settings: settingsDocs[0] ?? null,
   };
@@ -564,6 +740,9 @@ export function subscribeCloudInventory(
     onUnits: (items: UnitOfMeasurement[]) => void;
     onTransactions: (items: StockTransaction[]) => void;
     onPurchaseOrders?: (items: PurchaseOrder[]) => void;
+    onCraftsmen?: (items: Craftsman[]) => void;
+    onCraftsmanProjects?: (items: CraftsmanProject[]) => void;
+    onCraftsmanMaterialLogs?: (items: CraftsmanMaterialLog[]) => void;
     onActivities: (items: ActivityLog[]) => void;
     onBackups: (items: CloudBackupRecord[]) => void;
     onSettings: (settings: AppCloudSettings | null) => void;
@@ -616,6 +795,27 @@ export function subscribeCloudInventory(
     const cb = handlers.onPurchaseOrders;
     watch('purchaseOrders', 250, fromFirestorePurchaseOrder, (items) => {
       items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      cb(items);
+    });
+  }
+  if (handlers.onCraftsmen) {
+    const cb = handlers.onCraftsmen;
+    watch('craftsmen', 250, fromFirestoreCraftsman, (items) => {
+      items.sort((a, b) => a.name.localeCompare(b.name));
+      cb(items);
+    });
+  }
+  if (handlers.onCraftsmanProjects) {
+    const cb = handlers.onCraftsmanProjects;
+    watch('craftsmanProjects', 500, fromFirestoreCraftsmanProject, (items) => {
+      items.sort((a, b) => b.startDate.localeCompare(a.startDate) || b.createdAt.localeCompare(a.createdAt));
+      cb(items);
+    });
+  }
+  if (handlers.onCraftsmanMaterialLogs) {
+    const cb = handlers.onCraftsmanMaterialLogs;
+    watch('craftsmanMaterialLogs', 1000, fromFirestoreCraftsmanMaterialLog, (items) => {
+      items.sort((a, b) => b.takenDate.localeCompare(a.takenDate) || b.createdAt.localeCompare(a.createdAt));
       cb(items);
     });
   }
@@ -863,6 +1063,132 @@ export async function pushActivityToCloud(uid: string, activity: ActivityLog): P
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function pushCraftsmanToCloud(uid: string, craftsman: Craftsman): Promise<void> {
+  const path = `users/${uid}/craftsmen/${craftsman.id}`;
+  const ref = doc(db, 'users', uid, 'craftsmen', craftsman.id);
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, toFirestoreCraftsmanCreate(uid, craftsman));
+    } else {
+      await updateDoc(ref, {
+        name: craftsman.name.trim().slice(0, 120) || 'Craftsman',
+        specialty: (craftsman.specialty ?? '').trim().slice(0, 120),
+        phone: (craftsman.phone ?? '').trim().slice(0, 40),
+        dailyRate: Math.max(0, Number(craftsman.dailyRate) || 0),
+        notes: (craftsman.notes ?? '').trim().slice(0, 1000),
+        status: craftsman.status === 'Inactive' ? 'Inactive' : 'Active',
+        clientUpdatedAt: craftsman.updatedAt,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteCraftsmanFromCloud(uid: string, craftsmanId: string): Promise<void> {
+  const path = `users/${uid}/craftsmen/${craftsmanId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'craftsmen', craftsmanId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function pushCraftsmanProjectToCloud(
+  uid: string,
+  project: CraftsmanProject
+): Promise<void> {
+  const path = `users/${uid}/craftsmanProjects/${project.id}`;
+  const ref = doc(db, 'users', uid, 'craftsmanProjects', project.id);
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, toFirestoreCraftsmanProjectCreate(uid, project));
+    } else {
+      await updateDoc(ref, {
+        craftsmanId: project.craftsmanId,
+        projectCode: project.projectCode.trim().slice(0, 64) || project.id,
+        title: project.title.trim().slice(0, 200) || 'Untitled Work',
+        clientName: (project.clientName ?? '').trim().slice(0, 160),
+        description: (project.description ?? '').trim().slice(0, 2000),
+        startDate: project.startDate.slice(0, 32),
+        targetDate: (project.targetDate ?? '').slice(0, 32),
+        completedDate: (project.completedDate ?? '').slice(0, 32),
+        status: project.status,
+        notes: (project.notes ?? '').trim().slice(0, 2000),
+        clientUpdatedAt: project.updatedAt,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteCraftsmanProjectFromCloud(uid: string, projectId: string): Promise<void> {
+  const path = `users/${uid}/craftsmanProjects/${projectId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'craftsmanProjects', projectId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function pushCraftsmanMaterialLogToCloud(
+  uid: string,
+  log: CraftsmanMaterialLog
+): Promise<void> {
+  const path = `users/${uid}/craftsmanMaterialLogs/${log.id}`;
+  const ref = doc(db, 'users', uid, 'craftsmanMaterialLogs', log.id);
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, toFirestoreCraftsmanMaterialLogCreate(uid, log));
+    } else {
+      await updateDoc(ref, {
+        craftsmanId: log.craftsmanId,
+        projectId: log.projectId,
+        materialId: log.materialId,
+        ...(log.materialCodeSnapshot
+          ? { materialCodeSnapshot: log.materialCodeSnapshot.slice(0, 64) }
+          : {}),
+        ...(log.materialNameSnapshot
+          ? { materialNameSnapshot: log.materialNameSnapshot.slice(0, 200) }
+          : {}),
+        ...(log.unitCodeSnapshot ? { unitCodeSnapshot: log.unitCodeSnapshot.slice(0, 32) } : {}),
+        takenDate: log.takenDate.slice(0, 32),
+        quantity: Math.max(0.0001, Number(log.quantity) || 0),
+        returnedQuantity: Math.max(0, Number(log.returnedQuantity) || 0),
+        unitCost: Math.max(0, Number(log.unitCost) || 0),
+        totalCost: Math.max(0, Number(log.totalCost) || 0),
+        deductedFromStock: Boolean(log.deductedFromStock),
+        ...(log.linkedTransactionId
+          ? { linkedTransactionId: log.linkedTransactionId.slice(0, 128) }
+          : {}),
+        notes: (log.notes ?? '').trim().slice(0, 2000),
+        clientUpdatedAt: log.updatedAt,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteCraftsmanMaterialLogFromCloud(
+  uid: string,
+  logId: string
+): Promise<void> {
+  const path = `users/${uid}/craftsmanMaterialLogs/${logId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'craftsmanMaterialLogs', logId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 
@@ -1120,6 +1446,30 @@ export async function flushPendingSyncQueue(
       await deletePurchaseOrderFromCloud(uid, p.purchaseOrderId);
       syncedCount += 1;
       processedOpIds.push(op.opId);
+    } else if (p.kind === 'upsert_craftsman') {
+      await pushCraftsmanToCloud(uid, p.craftsman);
+      syncedCount += 1;
+      processedOpIds.push(op.opId);
+    } else if (p.kind === 'delete_craftsman') {
+      await deleteCraftsmanFromCloud(uid, p.craftsmanId);
+      syncedCount += 1;
+      processedOpIds.push(op.opId);
+    } else if (p.kind === 'upsert_craftsman_project') {
+      await pushCraftsmanProjectToCloud(uid, p.project);
+      syncedCount += 1;
+      processedOpIds.push(op.opId);
+    } else if (p.kind === 'delete_craftsman_project') {
+      await deleteCraftsmanProjectFromCloud(uid, p.projectId);
+      syncedCount += 1;
+      processedOpIds.push(op.opId);
+    } else if (p.kind === 'upsert_craftsman_material_log') {
+      await pushCraftsmanMaterialLogToCloud(uid, p.log);
+      syncedCount += 1;
+      processedOpIds.push(op.opId);
+    } else if (p.kind === 'delete_craftsman_material_log') {
+      await deleteCraftsmanMaterialLogFromCloud(uid, p.logId);
+      syncedCount += 1;
+      processedOpIds.push(op.opId);
     } else if (p.kind === 'record_activity') {
       await pushActivityToCloud(uid, p.activity);
       syncedCount += 1;
@@ -1237,11 +1587,25 @@ export async function migrateLocalDataToCloud(
     }
   }
 
+  for (const c of plan.newCraftsmen) {
+    const ref = doc(db, 'users', uid, 'craftsmen', c.id);
+    setupOps.push((batch) => batch.set(ref, toFirestoreCraftsmanCreate(uid, c)));
+  }
+
   if (setupOps.length > 0) {
     await commitInBatches(setupOps, `users/${uid}/migration-catalog`);
   }
 
-  // 4. Commit transactions and activities after materials exist
+  const projectOps: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+  for (const p of plan.newCraftsmanProjects) {
+    const ref = doc(db, 'users', uid, 'craftsmanProjects', p.id);
+    projectOps.push((batch) => batch.set(ref, toFirestoreCraftsmanProjectCreate(uid, p)));
+  }
+  if (projectOps.length > 0) {
+    await commitInBatches(projectOps, `users/${uid}/migration-projects`);
+  }
+
+  // 4. Commit transactions, activities, purchase orders, and craftsman material logs after parent docs exist
   const ledgerOps: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
   for (const tx of plan.newTransactions) {
     const ref = doc(db, 'users', uid, 'transactions', tx.id);
@@ -1254,6 +1618,10 @@ export async function migrateLocalDataToCloud(
   for (const po of plan.newPurchaseOrders) {
     const ref = doc(db, 'users', uid, 'purchaseOrders', po.id);
     ledgerOps.push((batch) => batch.set(ref, toFirestorePurchaseOrderCreate(uid, po)));
+  }
+  for (const l of plan.newCraftsmanMaterialLogs) {
+    const ref = doc(db, 'users', uid, 'craftsmanMaterialLogs', l.id);
+    ledgerOps.push((batch) => batch.set(ref, toFirestoreCraftsmanMaterialLogCreate(uid, l)));
   }
 
   if (ledgerOps.length > 0) {
@@ -1285,7 +1653,10 @@ export async function migrateLocalDataToCloud(
     plan.skippedMaterials.length +
     plan.skippedTransactions +
     plan.skippedActivities +
-    plan.skippedPurchaseOrders;
+    plan.skippedPurchaseOrders +
+    plan.skippedCraftsmen +
+    plan.skippedCraftsmanProjects +
+    plan.skippedCraftsmanMaterialLogs;
 
   return {
     migratedMaterials: plan.newMaterials.length,
@@ -1313,6 +1684,9 @@ export async function createCloudBackup(
     transactions: snapshot.transactions.slice(0, 500),
     activities: snapshot.activities.slice(0, 100),
     purchaseOrders: (snapshot.purchaseOrders ?? []).slice(0, 200),
+    craftsmen: (snapshot.craftsmen ?? []).slice(0, 200),
+    craftsmanProjects: (snapshot.craftsmanProjects ?? []).slice(0, 400),
+    craftsmanMaterialLogs: (snapshot.craftsmanMaterialLogs ?? []).slice(0, 700),
   };
 
   const summaryCounts = {
@@ -1322,6 +1696,9 @@ export async function createCloudBackup(
     transactions: boundedSnapshot.transactions.length,
     activities: boundedSnapshot.activities.length,
     purchaseOrders: boundedSnapshot.purchaseOrders?.length ?? 0,
+    craftsmen: boundedSnapshot.craftsmen?.length ?? 0,
+    craftsmanProjects: boundedSnapshot.craftsmanProjects?.length ?? 0,
+    craftsmanMaterialLogs: boundedSnapshot.craftsmanMaterialLogs?.length ?? 0,
   };
 
   const path = `users/${uid}/backups/${backupId}`;
@@ -1375,7 +1752,16 @@ export async function restoreCloudBackup(
     for (const m of plan.newMaterials) {
       catalogOps.push((b) => b.set(doc(db, 'users', uid, 'materials', m.id), toFirestoreMaterialCreate(uid, m)));
     }
+    for (const cr of plan.newCraftsmen) {
+      catalogOps.push((b) => b.set(doc(db, 'users', uid, 'craftsmen', cr.id), toFirestoreCraftsmanCreate(uid, cr)));
+    }
     if (catalogOps.length > 0) await commitInBatches(catalogOps, `users/${uid}/restore-merge-catalog`);
+
+    const projectOps: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+    for (const p of plan.newCraftsmanProjects) {
+      projectOps.push((b) => b.set(doc(db, 'users', uid, 'craftsmanProjects', p.id), toFirestoreCraftsmanProjectCreate(uid, p)));
+    }
+    if (projectOps.length > 0) await commitInBatches(projectOps, `users/${uid}/restore-merge-projects`);
 
     const ledgerOps: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
     for (const t of plan.newTransactions) {
@@ -1386,6 +1772,9 @@ export async function restoreCloudBackup(
     }
     for (const po of plan.newPurchaseOrders) {
       ledgerOps.push((b) => b.set(doc(db, 'users', uid, 'purchaseOrders', po.id), toFirestorePurchaseOrderCreate(uid, po)));
+    }
+    for (const l of plan.newCraftsmanMaterialLogs) {
+      ledgerOps.push((b) => b.set(doc(db, 'users', uid, 'craftsmanMaterialLogs', l.id), toFirestoreCraftsmanMaterialLogCreate(uid, l)));
     }
     if (ledgerOps.length > 0) await commitInBatches(ledgerOps, `users/${uid}/restore-merge-ledger`);
 
@@ -1400,12 +1789,24 @@ export async function restoreCloudBackup(
         plan.skippedMaterials.length +
         plan.skippedTransactions +
         plan.skippedActivities +
-        plan.skippedPurchaseOrders,
+        plan.skippedPurchaseOrders +
+        plan.skippedCraftsmen +
+        plan.skippedCraftsmanProjects +
+        plan.skippedCraftsmanMaterialLogs,
     };
   }
 
   // Replace mode (explicitly confirmed by user): clear current docs and write backup snapshot
   const deleteOps: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+  for (const l of currentCloudSnapshot.craftsmanMaterialLogs ?? []) {
+    deleteOps.push((b) => b.delete(doc(db, 'users', uid, 'craftsmanMaterialLogs', l.id)));
+  }
+  for (const p of currentCloudSnapshot.craftsmanProjects ?? []) {
+    deleteOps.push((b) => b.delete(doc(db, 'users', uid, 'craftsmanProjects', p.id)));
+  }
+  for (const cr of currentCloudSnapshot.craftsmen ?? []) {
+    deleteOps.push((b) => b.delete(doc(db, 'users', uid, 'craftsmen', cr.id)));
+  }
   for (const t of currentCloudSnapshot.transactions) {
     deleteOps.push((b) => b.delete(doc(db, 'users', uid, 'transactions', t.id)));
   }
@@ -1436,7 +1837,16 @@ export async function restoreCloudBackup(
   for (const m of backup.snapshot.materials) {
     writeCatalogOps.push((b) => b.set(doc(db, 'users', uid, 'materials', m.id), toFirestoreMaterialCreate(uid, m)));
   }
+  for (const cr of backup.snapshot.craftsmen ?? []) {
+    writeCatalogOps.push((b) => b.set(doc(db, 'users', uid, 'craftsmen', cr.id), toFirestoreCraftsmanCreate(uid, cr)));
+  }
   if (writeCatalogOps.length > 0) await commitInBatches(writeCatalogOps, `users/${uid}/restore-replace-catalog`);
+
+  const writeProjectOps: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+  for (const p of backup.snapshot.craftsmanProjects ?? []) {
+    writeProjectOps.push((b) => b.set(doc(db, 'users', uid, 'craftsmanProjects', p.id), toFirestoreCraftsmanProjectCreate(uid, p)));
+  }
+  if (writeProjectOps.length > 0) await commitInBatches(writeProjectOps, `users/${uid}/restore-replace-projects`);
 
   const writeLedgerOps: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
   for (const t of backup.snapshot.transactions) {
@@ -1447,6 +1857,9 @@ export async function restoreCloudBackup(
   }
   for (const po of backup.snapshot.purchaseOrders ?? []) {
     writeLedgerOps.push((b) => b.set(doc(db, 'users', uid, 'purchaseOrders', po.id), toFirestorePurchaseOrderCreate(uid, po)));
+  }
+  for (const l of backup.snapshot.craftsmanMaterialLogs ?? []) {
+    writeLedgerOps.push((b) => b.set(doc(db, 'users', uid, 'craftsmanMaterialLogs', l.id), toFirestoreCraftsmanMaterialLogCreate(uid, l)));
   }
   if (writeLedgerOps.length > 0) await commitInBatches(writeLedgerOps, `users/${uid}/restore-replace-ledger`);
 
@@ -1482,7 +1895,16 @@ export async function importNonOverwritingToCloud(
   for (const m of plan.newMaterials) {
     catalogOps.push((b) => b.set(doc(db, 'users', uid, 'materials', m.id), toFirestoreMaterialCreate(uid, m)));
   }
+  for (const cr of plan.newCraftsmen) {
+    catalogOps.push((b) => b.set(doc(db, 'users', uid, 'craftsmen', cr.id), toFirestoreCraftsmanCreate(uid, cr)));
+  }
   if (catalogOps.length > 0) await commitInBatches(catalogOps, `users/${uid}/import-catalog`);
+
+  const projectOps: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+  for (const p of plan.newCraftsmanProjects) {
+    projectOps.push((b) => b.set(doc(db, 'users', uid, 'craftsmanProjects', p.id), toFirestoreCraftsmanProjectCreate(uid, p)));
+  }
+  if (projectOps.length > 0) await commitInBatches(projectOps, `users/${uid}/import-projects`);
 
   const ledgerOps: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
   for (const t of plan.newTransactions) {
@@ -1493,6 +1915,9 @@ export async function importNonOverwritingToCloud(
   }
   for (const po of plan.newPurchaseOrders) {
     ledgerOps.push((b) => b.set(doc(db, 'users', uid, 'purchaseOrders', po.id), toFirestorePurchaseOrderCreate(uid, po)));
+  }
+  for (const l of plan.newCraftsmanMaterialLogs) {
+    ledgerOps.push((b) => b.set(doc(db, 'users', uid, 'craftsmanMaterialLogs', l.id), toFirestoreCraftsmanMaterialLogCreate(uid, l)));
   }
   if (ledgerOps.length > 0) await commitInBatches(ledgerOps, `users/${uid}/import-ledger`);
 
@@ -1507,7 +1932,10 @@ export async function importNonOverwritingToCloud(
       plan.skippedMaterials.length +
       plan.skippedTransactions +
       plan.skippedActivities +
-      plan.skippedPurchaseOrders,
+      plan.skippedPurchaseOrders +
+      plan.skippedCraftsmen +
+      plan.skippedCraftsmanProjects +
+      plan.skippedCraftsmanMaterialLogs,
   };
 }
 
@@ -1863,7 +2291,15 @@ async function deleteCollectionForOwner(uid: string, subcol: string): Promise<vo
 
 export async function deleteDocumentsByIdsCloud(
   uid: string,
-  subcol: 'materials' | 'categories' | 'units' | 'purchaseOrders' | 'transactions',
+  subcol:
+    | 'materials'
+    | 'categories'
+    | 'units'
+    | 'purchaseOrders'
+    | 'transactions'
+    | 'craftsmen'
+    | 'craftsmanProjects'
+    | 'craftsmanMaterialLogs',
   ids: string[]
 ): Promise<void> {
   if (ids.length === 0) return;
@@ -1875,6 +2311,9 @@ export async function deleteDocumentsByIdsCloud(
 
 export async function deleteAllWorkshopDataCloud(uid: string): Promise<void> {
   const collectionsToClear = [
+    'craftsmanMaterialLogs',
+    'craftsmanProjects',
+    'craftsmen',
     'transactions',
     'purchaseOrders',
     'activities',
@@ -1945,13 +2384,39 @@ export async function restoreAllWorkshopDataCloud(
     );
   }
 
+  const craftsmanIds = new Set<string>();
+  for (const cr of snapshot.craftsmen ?? []) {
+    craftsmanIds.add(cr.id);
+    catalogOps.push((b) =>
+      b.set(doc(db, 'users', uid, 'craftsmen', cr.id), toFirestoreCraftsmanCreate(uid, cr))
+    );
+  }
+
   if (catalogOps.length > 0) {
     await commitInBatches(catalogOps, `users/${uid}/restore-all-catalog`);
+  }
+
+  const projectIds = new Set<string>();
+  const validProjects = (snapshot.craftsmanProjects ?? []).filter((p) =>
+    craftsmanIds.has(p.craftsmanId)
+  );
+  const projectOps: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+  for (const p of validProjects) {
+    projectIds.add(p.id);
+    projectOps.push((b) =>
+      b.set(doc(db, 'users', uid, 'craftsmanProjects', p.id), toFirestoreCraftsmanProjectCreate(uid, p))
+    );
+  }
+  if (projectOps.length > 0) {
+    await commitInBatches(projectOps, `users/${uid}/restore-all-projects`);
   }
 
   const validTransactions = snapshot.transactions.filter((t) => materialIds.has(t.materialId));
   const validPurchaseOrders = (snapshot.purchaseOrders ?? []).filter(
     (po) => Array.isArray(po.items) && po.items.length >= 1
+  );
+  const validMaterialLogs = (snapshot.craftsmanMaterialLogs ?? []).filter(
+    (l) => craftsmanIds.has(l.craftsmanId) && projectIds.has(l.projectId)
   );
 
   const ledgerOps: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
@@ -1968,6 +2433,14 @@ export async function restoreAllWorkshopDataCloud(
   for (const po of validPurchaseOrders) {
     ledgerOps.push((b) =>
       b.set(doc(db, 'users', uid, 'purchaseOrders', po.id), toFirestorePurchaseOrderCreate(uid, po))
+    );
+  }
+  for (const l of validMaterialLogs) {
+    ledgerOps.push((b) =>
+      b.set(
+        doc(db, 'users', uid, 'craftsmanMaterialLogs', l.id),
+        toFirestoreCraftsmanMaterialLogCreate(uid, l)
+      )
     );
   }
 

@@ -14,6 +14,11 @@ import {
   AutoSyncPreferences,
   Category,
   CloudBackupRecord,
+  Craftsman,
+  CraftsmanMaterialLog,
+  CraftsmanProject,
+  CraftsmanStatus,
+  CraftsmanWorkStatus,
   CreateTransactionInput,
   InventoryExportBundle,
   InventorySnapshotData,
@@ -31,7 +36,11 @@ import {
   UnitOfMeasurement,
 } from '../types/inventory';
 import {
+  generateNextCraftsmanId,
+  generateNextCraftsmanMaterialLogId,
+  generateNextCraftsmanProjectId,
   generateNextMaterialId,
+  generateNextProjectCode,
   generateNextPurchaseOrderId,
   inventoryStorage,
   PreMigrationBackupRecord,
@@ -67,6 +76,7 @@ import {
   planNonOverwritingImport,
   validateExportBundle,
 } from '../services/syncValidation';
+import { deriveCraftsmenFromUsageTransactions } from '../services/craftsmanUsageSync';
 import {
   DEFAULT_ACTIVITIES,
   DEFAULT_CATEGORIES,
@@ -174,6 +184,82 @@ interface InventoryContextValue {
     updatedOrder?: PurchaseOrder;
   };
 
+  // Craftsmen / Carpenters, Works & Date-Wise Material Logs
+  craftsmen: Craftsman[];
+  craftsmanProjects: CraftsmanProject[];
+  craftsmanMaterialLogs: CraftsmanMaterialLog[];
+  addCraftsman: (input: {
+    name: string;
+    specialty: string;
+    phone: string;
+    dailyRate?: number;
+    notes: string;
+    status?: CraftsmanStatus;
+  }) => Craftsman;
+  updateCraftsman: (
+    id: string,
+    patch: Partial<Omit<Craftsman, 'id' | 'createdAt' | 'updatedAt'>>
+  ) => Craftsman | null;
+  deleteCraftsman: (
+    id: string,
+    options?: { cascade?: boolean; restoreLinkedStock?: boolean }
+  ) => { ok: boolean; error?: string };
+  addCraftsmanProject: (input: {
+    craftsmanId: string;
+    projectCode?: string;
+    title: string;
+    clientName: string;
+    description: string;
+    startDate: string;
+    targetDate: string;
+    completedDate?: string;
+    status: CraftsmanWorkStatus;
+    notes: string;
+  }) => { ok: boolean; error?: string; project?: CraftsmanProject };
+  updateCraftsmanProject: (
+    id: string,
+    patch: Partial<Omit<CraftsmanProject, 'id' | 'createdAt' | 'updatedAt'>>
+  ) => CraftsmanProject | null;
+  deleteCraftsmanProject: (
+    id: string,
+    options?: { cascadeLogs?: boolean; restoreLinkedStock?: boolean }
+  ) => { ok: boolean; error?: string };
+  recordCraftsmanMaterialLog: (input: {
+    craftsmanId: string;
+    projectId: string;
+    materialId: string;
+    takenDate: string;
+    quantity: number;
+    returnedQuantity?: number;
+    unitCost?: number;
+    deductFromStock: boolean;
+    notes: string;
+  }) => {
+    ok: boolean;
+    error?: string;
+    log?: CraftsmanMaterialLog;
+    transaction?: StockTransaction;
+  };
+  updateCraftsmanMaterialLog: (
+    id: string,
+    patch: {
+      craftsmanId: string;
+      projectId: string;
+      materialId: string;
+      takenDate: string;
+      quantity: number;
+      returnedQuantity?: number;
+      unitCost: number;
+      notes: string;
+    }
+  ) => { ok: boolean; error?: string; log?: CraftsmanMaterialLog };
+  deleteCraftsmanMaterialLog: (id: string, options?: { restoreLinkedStock?: boolean }) => void;
+  syncCraftsmenFromDailyUsage: (options?: { includePreviouslySynced?: boolean }) => {
+    addedCraftsmen: number;
+    addedProjects: number;
+    addedLogs: number;
+  };
+
   // Phase 7 Cloud Sync, Offline Queue, Migration, Backup & Export/Import
   isOnline: boolean;
   autoSyncEnabled: boolean;
@@ -275,6 +361,15 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>(() =>
     inventoryStorage.getPurchaseOrders()
   );
+  const [craftsmen, setCraftsmen] = useState<Craftsman[]>(() =>
+    inventoryStorage.getCraftsmen()
+  );
+  const [craftsmanProjects, setCraftsmanProjects] = useState<CraftsmanProject[]>(() =>
+    inventoryStorage.getCraftsmanProjects()
+  );
+  const [craftsmanMaterialLogs, setCraftsmanMaterialLogs] = useState<CraftsmanMaterialLog[]>(() =>
+    inventoryStorage.getCraftsmanMaterialLogs()
+  );
   const [theme, setTheme] = useState<ThemeMode>(() => inventoryStorage.getTheme());
 
   const [isOnline, setIsOnline] = useState<boolean>(() =>
@@ -334,6 +429,12 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   transactionsRef.current = transactions;
   const purchaseOrdersRef = useRef(purchaseOrders);
   purchaseOrdersRef.current = purchaseOrders;
+  const craftsmenRef = useRef(craftsmen);
+  craftsmenRef.current = craftsmen;
+  const craftsmanProjectsRef = useRef(craftsmanProjects);
+  craftsmanProjectsRef.current = craftsmanProjects;
+  const craftsmanMaterialLogsRef = useRef(craftsmanMaterialLogs);
+  craftsmanMaterialLogsRef.current = craftsmanMaterialLogs;
   const activitiesRef = useRef(activities);
   activitiesRef.current = activities;
   const pendingQueueRef = useRef(pendingQueue);
@@ -361,6 +462,9 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     transactions?: StockTransaction[];
     activities?: ActivityLog[];
     purchaseOrders?: PurchaseOrder[];
+    craftsmen?: Craftsman[];
+    craftsmanProjects?: CraftsmanProject[];
+    craftsmanMaterialLogs?: CraftsmanMaterialLog[];
   }>({});
   const [hasDeferredUpdates, setHasDeferredUpdates] = useState(false);
   const prevAuthUidRef = useRef<string | null>(null);
@@ -377,6 +481,9 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setTransactions(inventoryStorage.getTransactions());
       setActivities(inventoryStorage.getActivities());
       setPurchaseOrders(inventoryStorage.getPurchaseOrders());
+      setCraftsmen(inventoryStorage.getCraftsmen());
+      setCraftsmanProjects(inventoryStorage.getCraftsmanProjects());
+      setCraftsmanMaterialLogs(inventoryStorage.getCraftsmanMaterialLogs());
       setLastSyncAt(null);
       setPreMigrationBackup(null);
       setSyncError(null);
@@ -428,12 +535,21 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setActivities(snapshot.activities);
     const orders = snapshot.purchaseOrders ?? [];
     setPurchaseOrders(orders);
+    const nextCraftsmen = snapshot.craftsmen ?? [];
+    const nextProjects = snapshot.craftsmanProjects ?? [];
+    const nextLogs = snapshot.craftsmanMaterialLogs ?? [];
+    setCraftsmen(nextCraftsmen);
+    setCraftsmanProjects(nextProjects);
+    setCraftsmanMaterialLogs(nextLogs);
     inventoryStorage.saveMaterials(snapshot.materials);
     inventoryStorage.saveCategories(sortedCategories);
     inventoryStorage.saveUnits(sortedUnits);
     inventoryStorage.saveTransactions(snapshot.transactions);
     inventoryStorage.saveActivities(snapshot.activities);
     inventoryStorage.savePurchaseOrders(orders);
+    inventoryStorage.saveCraftsmen(nextCraftsmen);
+    inventoryStorage.saveCraftsmanProjects(nextProjects);
+    inventoryStorage.saveCraftsmanMaterialLogs(nextLogs);
   }, []);
 
   const isUserActivelyEditing = useCallback((): boolean => {
@@ -460,7 +576,10 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       !pending.units &&
       !pending.transactions &&
       !pending.activities &&
-      !pending.purchaseOrders
+      !pending.purchaseOrders &&
+      !pending.craftsmen &&
+      !pending.craftsmanProjects &&
+      !pending.craftsmanMaterialLogs
     ) {
       setHasDeferredUpdates(false);
       return;
@@ -504,6 +623,21 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (pending.purchaseOrders) {
       setPurchaseOrders(pending.purchaseOrders);
       inventoryStorage.savePurchaseOrders(pending.purchaseOrders);
+    }
+    if (pending.craftsmen) {
+      setCraftsmen(pending.craftsmen);
+      craftsmenRef.current = pending.craftsmen;
+      inventoryStorage.saveCraftsmen(pending.craftsmen);
+    }
+    if (pending.craftsmanProjects) {
+      setCraftsmanProjects(pending.craftsmanProjects);
+      craftsmanProjectsRef.current = pending.craftsmanProjects;
+      inventoryStorage.saveCraftsmanProjects(pending.craftsmanProjects);
+    }
+    if (pending.craftsmanMaterialLogs) {
+      setCraftsmanMaterialLogs(pending.craftsmanMaterialLogs);
+      craftsmanMaterialLogsRef.current = pending.craftsmanMaterialLogs;
+      inventoryStorage.saveCraftsmanMaterialLogs(pending.craftsmanMaterialLogs);
     }
 
     deferredCloudUpdatesRef.current = {};
@@ -968,6 +1102,30 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         applyOrDefer('purchaseOrders', items, () => {
           setPurchaseOrders(items);
           inventoryStorage.savePurchaseOrders(items);
+        });
+      },
+      onCraftsmen: (items) => {
+        if (hasPendingOfflineWrites()) return;
+        applyOrDefer('craftsmen', items, () => {
+          setCraftsmen(items);
+          craftsmenRef.current = items;
+          inventoryStorage.saveCraftsmen(items);
+        });
+      },
+      onCraftsmanProjects: (items) => {
+        if (hasPendingOfflineWrites()) return;
+        applyOrDefer('craftsmanProjects', items, () => {
+          setCraftsmanProjects(items);
+          craftsmanProjectsRef.current = items;
+          inventoryStorage.saveCraftsmanProjects(items);
+        });
+      },
+      onCraftsmanMaterialLogs: (items) => {
+        if (hasPendingOfflineWrites()) return;
+        applyOrDefer('craftsmanMaterialLogs', items, () => {
+          setCraftsmanMaterialLogs(items);
+          craftsmanMaterialLogsRef.current = items;
+          inventoryStorage.saveCraftsmanMaterialLogs(items);
         });
       },
       onBackups: (items) => {
@@ -1551,6 +1709,106 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     inventoryStorage.saveUnits(next);
   }, []);
 
+  const syncCraftsmenFromUsageList = useCallback(
+    (
+      sourceTransactions: StockTransaction[],
+      options?: { skipTrackedIds?: boolean }
+    ): { addedCraftsmen: number; addedProjects: number; addedLogs: number } => {
+      const trackedIds = inventoryStorage.getSyncedUsageTxIds();
+      const derived = deriveCraftsmenFromUsageTransactions({
+        transactions: sourceTransactions,
+        materials: materialsRef.current,
+        units: unitsRef.current,
+        existingCraftsmen: craftsmenRef.current,
+        existingProjects: craftsmanProjectsRef.current,
+        existingLogs: craftsmanMaterialLogsRef.current,
+        skipTxIds: options?.skipTrackedIds ? new Set(trackedIds) : undefined,
+      });
+
+      if (derived.newCraftsmen.length > 0) {
+        const nextCraftsmen = [...craftsmenRef.current, ...derived.newCraftsmen].sort((a, b) =>
+          a.name.localeCompare(b.name)
+        );
+        setCraftsmen(nextCraftsmen);
+        craftsmenRef.current = nextCraftsmen;
+        inventoryStorage.saveCraftsmen(nextCraftsmen);
+        for (const c of derived.newCraftsmen) {
+          enqueueSyncOperation({ kind: 'upsert_craftsman', craftsman: c });
+        }
+      }
+
+      if (derived.newProjects.length > 0) {
+        const nextProjects = [...derived.newProjects, ...craftsmanProjectsRef.current].sort(
+          (a, b) => b.startDate.localeCompare(a.startDate) || b.createdAt.localeCompare(a.createdAt)
+        );
+        setCraftsmanProjects(nextProjects);
+        craftsmanProjectsRef.current = nextProjects;
+        inventoryStorage.saveCraftsmanProjects(nextProjects);
+        for (const p of derived.newProjects) {
+          enqueueSyncOperation({ kind: 'upsert_craftsman_project', project: p });
+        }
+      }
+
+      if (derived.newLogs.length > 0) {
+        const nextLogs = [...derived.newLogs, ...craftsmanMaterialLogsRef.current].sort(
+          (a, b) => b.takenDate.localeCompare(a.takenDate) || b.createdAt.localeCompare(a.createdAt)
+        );
+        setCraftsmanMaterialLogs(nextLogs);
+        craftsmanMaterialLogsRef.current = nextLogs;
+        inventoryStorage.saveCraftsmanMaterialLogs(nextLogs);
+        for (const l of derived.newLogs) {
+          enqueueSyncOperation({ kind: 'upsert_craftsman_material_log', log: l });
+        }
+      }
+
+      if (derived.processedTxIds.length > 0) {
+        inventoryStorage.saveSyncedUsageTxIds([...trackedIds, ...derived.processedTxIds]);
+      }
+
+      return {
+        addedCraftsmen: derived.newCraftsmen.length,
+        addedProjects: derived.newProjects.length,
+        addedLogs: derived.newLogs.length,
+      };
+    },
+    [enqueueSyncOperation]
+  );
+
+  const syncCraftsmenFromDailyUsage = useCallback(
+    (options?: { includePreviouslySynced?: boolean }) => {
+      return syncCraftsmenFromUsageList(transactionsRef.current, {
+        skipTrackedIds: options?.includePreviouslySynced ? false : true,
+      });
+    },
+    [syncCraftsmenFromUsageList]
+  );
+
+  // Automatically derive craftsmen, works & date-wise logs from existing/synced Daily Usage records
+  useEffect(() => {
+    if (isConfigured && !authReady) return;
+    if (migrationCandidate || migrationBusy || syncingNow) return;
+    if (isConfigured && user && isVerified && liveSyncReadyForUid !== user.uid) return;
+    if (inventoryStorage.getDataCleared()) return;
+
+    const timer = window.setTimeout(() => {
+      if (inventoryStorage.getDataCleared()) return;
+      syncCraftsmenFromUsageList(transactionsRef.current, { skipTrackedIds: true });
+    }, 450);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    authReady,
+    isConfigured,
+    isVerified,
+    liveSyncReadyForUid,
+    migrationBusy,
+    migrationCandidate,
+    syncCraftsmenFromUsageList,
+    syncingNow,
+    transactions,
+    user,
+  ]);
+
   const recordTransaction = useCallback(
     (
       input: CreateTransactionInput
@@ -1569,8 +1827,9 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const assignedDocNumber =
         input.documentNumber?.trim() ||
         allocateLocalDocumentNumber(mapTransactionTypeToSeries(input.type));
+      const { skipCraftsmanAutoLink, ...cleanInput } = input;
       const enrichedInput: CreateTransactionInput = {
-        ...input,
+        ...cleanInput,
         documentNumber: assignedDocNumber,
       };
       const transaction: StockTransaction = {
@@ -1588,6 +1847,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setMaterials(nextMaterials);
       materialsRef.current = nextMaterials;
       setTransactions(nextTransactions);
+      transactionsRef.current = nextTransactions;
       inventoryStorage.saveMaterials(nextMaterials);
       inventoryStorage.saveTransactions(nextTransactions);
 
@@ -1612,12 +1872,17 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }`
       );
 
+      if (transaction.type === 'usage' && !skipCraftsmanAutoLink) {
+        syncCraftsmenFromUsageList([transaction], { skipTrackedIds: false });
+      }
+
       return { ok: true, transaction };
     },
     [
       allocateLocalDocumentNumber,
       enqueueSyncOperation,
       recordActivity,
+      syncCraftsmenFromUsageList,
       workshopSettings.inventoryPrefs.allowNegativeStock,
     ]
   );
@@ -2025,6 +2290,540 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [allocateLocalDocumentNumber, recordTransaction, updatePurchaseOrder]
   );
 
+  // --- Craftsmen / Carpenters, Works / Projects & Date-Wise Material Logs ---
+
+  const addCraftsman = useCallback(
+    (input: {
+      name: string;
+      specialty: string;
+      phone: string;
+      dailyRate?: number;
+      notes: string;
+      status?: CraftsmanStatus;
+    }): Craftsman => {
+      const now = new Date().toISOString();
+      const created: Craftsman = {
+        id: generateNextCraftsmanId(craftsmenRef.current),
+        name: input.name.trim(),
+        specialty: input.specialty.trim(),
+        phone: input.phone.trim(),
+        dailyRate: Math.max(0, Number(input.dailyRate) || 0),
+        notes: input.notes.trim(),
+        status: input.status === 'Inactive' ? 'Inactive' : 'Active',
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      const next = [...craftsmenRef.current, created].sort((a, b) => a.name.localeCompare(b.name));
+      setCraftsmen(next);
+      craftsmenRef.current = next;
+      inventoryStorage.saveCraftsmen(next);
+      enqueueSyncOperation({ kind: 'upsert_craftsman', craftsman: created });
+
+      recordActivity(
+        'craftsman',
+        created.id,
+        created.name,
+        'created',
+        `Added craftsman ${created.name}${created.specialty ? ` (${created.specialty})` : ''}`
+      );
+      return created;
+    },
+    [enqueueSyncOperation, recordActivity]
+  );
+
+  const updateCraftsman = useCallback(
+    (
+      id: string,
+      patch: Partial<Omit<Craftsman, 'id' | 'createdAt' | 'updatedAt'>>
+    ): Craftsman | null => {
+      const existing = craftsmenRef.current.find((c) => c.id === id);
+      if (!existing) return null;
+
+      const now = new Date().toISOString();
+      const updated: Craftsman = {
+        ...existing,
+        ...patch,
+        name: (patch.name ?? existing.name).trim(),
+        specialty: (patch.specialty ?? existing.specialty).trim(),
+        phone: (patch.phone ?? existing.phone).trim(),
+        dailyRate: Math.max(0, Number(patch.dailyRate ?? existing.dailyRate) || 0),
+        notes: (patch.notes ?? existing.notes).trim(),
+        status: (patch.status ?? existing.status) === 'Inactive' ? 'Inactive' : 'Active',
+        updatedAt: now,
+      };
+
+      const next = craftsmenRef.current
+        .map((c) => (c.id === id ? updated : c))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      setCraftsmen(next);
+      craftsmenRef.current = next;
+      inventoryStorage.saveCraftsmen(next);
+      enqueueSyncOperation({ kind: 'upsert_craftsman', craftsman: updated });
+
+      recordActivity(
+        'craftsman',
+        updated.id,
+        updated.name,
+        'updated',
+        `Updated craftsman profile (${updated.status})`
+      );
+      return updated;
+    },
+    [enqueueSyncOperation, recordActivity]
+  );
+
+  const deleteCraftsmanMaterialLog = useCallback(
+    (id: string, options?: { restoreLinkedStock?: boolean }) => {
+      const existing = craftsmanMaterialLogsRef.current.find((l) => l.id === id);
+      if (!existing) return;
+
+      const shouldRestore = options?.restoreLinkedStock !== false;
+      if (
+        shouldRestore &&
+        existing.linkedTransactionId &&
+        transactionsRef.current.some((t) => t.id === existing.linkedTransactionId)
+      ) {
+        deleteTransaction(existing.linkedTransactionId);
+      }
+
+      const next = craftsmanMaterialLogsRef.current.filter((l) => l.id !== id);
+      setCraftsmanMaterialLogs(next);
+      craftsmanMaterialLogsRef.current = next;
+      inventoryStorage.saveCraftsmanMaterialLogs(next);
+      enqueueSyncOperation({ kind: 'delete_craftsman_material_log', logId: id });
+
+      const craftsmanName =
+        craftsmenRef.current.find((c) => c.id === existing.craftsmanId)?.name ??
+        existing.craftsmanId;
+      recordActivity(
+        'craftsman_material_log',
+        existing.id,
+        `${existing.materialCodeSnapshot || existing.materialId} · ${craftsmanName}`,
+        'deleted',
+        `Removed date-wise material entry (${existing.takenDate}, qty ${existing.quantity})`
+      );
+    },
+    [deleteTransaction, enqueueSyncOperation, recordActivity]
+  );
+
+  const deleteCraftsmanProject = useCallback(
+    (
+      id: string,
+      options?: { cascadeLogs?: boolean; restoreLinkedStock?: boolean }
+    ): { ok: boolean; error?: string } => {
+      const existing = craftsmanProjectsRef.current.find((p) => p.id === id);
+      if (!existing) return { ok: false, error: 'Work/project could not be found.' };
+
+      const linkedLogs = craftsmanMaterialLogsRef.current.filter((l) => l.projectId === id);
+      if (linkedLogs.length > 0 && !options?.cascadeLogs) {
+        return {
+          ok: false,
+          error: `This work has ${linkedLogs.length} material record(s). Confirm cascade deletion or remove those records first.`,
+        };
+      }
+
+      if (linkedLogs.length > 0) {
+        for (const log of linkedLogs) {
+          deleteCraftsmanMaterialLog(log.id, {
+            restoreLinkedStock: options?.restoreLinkedStock ?? false,
+          });
+        }
+      }
+
+      const next = craftsmanProjectsRef.current.filter((p) => p.id !== id);
+      setCraftsmanProjects(next);
+      craftsmanProjectsRef.current = next;
+      inventoryStorage.saveCraftsmanProjects(next);
+      enqueueSyncOperation({ kind: 'delete_craftsman_project', projectId: id });
+
+      recordActivity(
+        'craftsman_project',
+        existing.id,
+        `${existing.projectCode} · ${existing.title}`,
+        'deleted',
+        `Removed work/project${linkedLogs.length > 0 ? ` and ${linkedLogs.length} material record(s)` : ''}`
+      );
+      return { ok: true };
+    },
+    [deleteCraftsmanMaterialLog, enqueueSyncOperation, recordActivity]
+  );
+
+  const deleteCraftsman = useCallback(
+    (
+      id: string,
+      options?: { cascade?: boolean; restoreLinkedStock?: boolean }
+    ): { ok: boolean; error?: string } => {
+      const existing = craftsmenRef.current.find((c) => c.id === id);
+      if (!existing) return { ok: false, error: 'Craftsman could not be found.' };
+
+      const assignedProjects = craftsmanProjectsRef.current.filter((p) => p.craftsmanId === id);
+      if (assignedProjects.length > 0 && !options?.cascade) {
+        return {
+          ok: false,
+          error: `${existing.name} has ${assignedProjects.length} assigned work/project(s). Confirm cascade deletion or reassign works first.`,
+        };
+      }
+
+      for (const proj of assignedProjects) {
+        deleteCraftsmanProject(proj.id, {
+          cascadeLogs: true,
+          restoreLinkedStock: options?.restoreLinkedStock ?? false,
+        });
+      }
+
+      const orphanLogs = craftsmanMaterialLogsRef.current.filter((l) => l.craftsmanId === id);
+      for (const log of orphanLogs) {
+        deleteCraftsmanMaterialLog(log.id, {
+          restoreLinkedStock: options?.restoreLinkedStock ?? false,
+        });
+      }
+
+      const next = craftsmenRef.current.filter((c) => c.id !== id);
+      setCraftsmen(next);
+      craftsmenRef.current = next;
+      inventoryStorage.saveCraftsmen(next);
+      enqueueSyncOperation({ kind: 'delete_craftsman', craftsmanId: id });
+
+      recordActivity(
+        'craftsman',
+        existing.id,
+        existing.name,
+        'deleted',
+        `Removed craftsman ${existing.name}`
+      );
+      return { ok: true };
+    },
+    [deleteCraftsmanMaterialLog, deleteCraftsmanProject, enqueueSyncOperation, recordActivity]
+  );
+
+  const addCraftsmanProject = useCallback(
+    (input: {
+      craftsmanId: string;
+      projectCode?: string;
+      title: string;
+      clientName: string;
+      description: string;
+      startDate: string;
+      targetDate: string;
+      completedDate?: string;
+      status: CraftsmanWorkStatus;
+      notes: string;
+    }): { ok: boolean; error?: string; project?: CraftsmanProject } => {
+      const craftsman = craftsmenRef.current.find((c) => c.id === input.craftsmanId);
+      if (!craftsman) {
+        return { ok: false, error: 'Please select a valid craftsman.' };
+      }
+      if (!input.title.trim()) {
+        return { ok: false, error: 'Work / project title is required.' };
+      }
+      const now = new Date().toISOString();
+      const created: CraftsmanProject = {
+        id: generateNextCraftsmanProjectId(craftsmanProjectsRef.current),
+        craftsmanId: input.craftsmanId,
+        projectCode:
+          input.projectCode?.trim().toUpperCase() ||
+          generateNextProjectCode(craftsmanProjectsRef.current),
+        title: input.title.trim(),
+        clientName: input.clientName.trim(),
+        description: input.description.trim(),
+        startDate: input.startDate || now.slice(0, 10),
+        targetDate: input.targetDate || '',
+        completedDate:
+          input.completedDate ||
+          (input.status === 'Completed' ? now.slice(0, 10) : ''),
+        status: input.status,
+        notes: input.notes.trim(),
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      const next = [created, ...craftsmanProjectsRef.current].sort(
+        (a, b) => b.startDate.localeCompare(a.startDate) || b.createdAt.localeCompare(a.createdAt)
+      );
+      setCraftsmanProjects(next);
+      craftsmanProjectsRef.current = next;
+      inventoryStorage.saveCraftsmanProjects(next);
+      enqueueSyncOperation({ kind: 'upsert_craftsman_project', project: created });
+
+      recordActivity(
+        'craftsman_project',
+        created.id,
+        `${created.projectCode} · ${created.title}`,
+        'created',
+        `Assigned work "${created.title}" to ${craftsman.name}`
+      );
+      return { ok: true, project: created };
+    },
+    [enqueueSyncOperation, recordActivity]
+  );
+
+  const updateCraftsmanProject = useCallback(
+    (
+      id: string,
+      patch: Partial<Omit<CraftsmanProject, 'id' | 'createdAt' | 'updatedAt'>>
+    ): CraftsmanProject | null => {
+      const existing = craftsmanProjectsRef.current.find((p) => p.id === id);
+      if (!existing) return null;
+
+      const now = new Date().toISOString();
+      const nextStatus = patch.status ?? existing.status;
+      const updated: CraftsmanProject = {
+        ...existing,
+        ...patch,
+        projectCode: (patch.projectCode ?? existing.projectCode).trim().toUpperCase(),
+        title: (patch.title ?? existing.title).trim(),
+        clientName: (patch.clientName ?? existing.clientName).trim(),
+        description: (patch.description ?? existing.description).trim(),
+        notes: (patch.notes ?? existing.notes).trim(),
+        completedDate:
+          patch.completedDate !== undefined
+            ? patch.completedDate
+            : nextStatus === 'Completed' && !existing.completedDate
+            ? now.slice(0, 10)
+            : existing.completedDate,
+        updatedAt: now,
+      };
+
+      const next = craftsmanProjectsRef.current
+        .map((p) => (p.id === id ? updated : p))
+        .sort(
+          (a, b) => b.startDate.localeCompare(a.startDate) || b.createdAt.localeCompare(a.createdAt)
+        );
+      setCraftsmanProjects(next);
+      craftsmanProjectsRef.current = next;
+      inventoryStorage.saveCraftsmanProjects(next);
+      enqueueSyncOperation({ kind: 'upsert_craftsman_project', project: updated });
+
+      recordActivity(
+        'craftsman_project',
+        updated.id,
+        `${updated.projectCode} · ${updated.title}`,
+        'updated',
+        `Updated work status (${updated.status})`
+      );
+      return updated;
+    },
+    [enqueueSyncOperation, recordActivity]
+  );
+
+  const recordCraftsmanMaterialLog = useCallback(
+    (input: {
+      craftsmanId: string;
+      projectId: string;
+      materialId: string;
+      takenDate: string;
+      quantity: number;
+      returnedQuantity?: number;
+      unitCost?: number;
+      deductFromStock: boolean;
+      notes: string;
+    }): {
+      ok: boolean;
+      error?: string;
+      log?: CraftsmanMaterialLog;
+      transaction?: StockTransaction;
+    } => {
+      const craftsman = craftsmenRef.current.find((c) => c.id === input.craftsmanId);
+      const project = craftsmanProjectsRef.current.find((p) => p.id === input.projectId);
+      const material = materialsRef.current.find((m) => m.id === input.materialId);
+
+      if (!craftsman) return { ok: false, error: 'Please select a craftsman.' };
+      if (!project) return { ok: false, error: 'Please select a work/project.' };
+      if (!material) return { ok: false, error: 'Please select a material.' };
+      if (!Number.isFinite(input.quantity) || input.quantity <= 0) {
+        return { ok: false, error: 'Quantity taken must be greater than 0.' };
+      }
+
+      const returnedQty = Math.max(0, Number(input.returnedQuantity) || 0);
+      const effectiveCost = Math.max(
+        0,
+        input.unitCost !== undefined && Number.isFinite(input.unitCost)
+          ? input.unitCost
+          : material.purchasePrice
+      );
+      const netQty = Math.max(0, input.quantity - returnedQty);
+      const totalCost = Math.round(netQty * effectiveCost * 100) / 100;
+      const unitCode = unitsRef.current.find((u) => u.id === material.unitId)?.code ?? '';
+
+      let linkedTransaction: StockTransaction | undefined;
+      if (input.deductFromStock) {
+        const txRes = recordTransaction({
+          materialId: material.id,
+          type: 'usage',
+          quantity: input.quantity,
+          unitCost: effectiveCost,
+          reference: project.projectCode,
+          reasonOrDepartment: project.title,
+          counterparty: craftsman.name,
+          performedBy: craftsman.name,
+          transactionDate: input.takenDate,
+          notes:
+            input.notes.trim() ||
+            `Material taken by ${craftsman.name} for ${project.projectCode} · ${project.title}`,
+          projectName: project.title,
+          issuedQuantity: input.quantity,
+          returnedQuantity: returnedQty > 0 ? returnedQty : undefined,
+          skipCraftsmanAutoLink: true,
+        });
+        if (!txRes.ok || !txRes.transaction) {
+          return { ok: false, error: txRes.error ?? 'Failed to deduct workshop inventory stock.' };
+        }
+        linkedTransaction = txRes.transaction;
+      }
+
+      const now = new Date().toISOString();
+      const created: CraftsmanMaterialLog = {
+        id: generateNextCraftsmanMaterialLogId(craftsmanMaterialLogsRef.current),
+        craftsmanId: craftsman.id,
+        projectId: project.id,
+        materialId: material.id,
+        materialCodeSnapshot: material.materialCode,
+        materialNameSnapshot: material.materialName,
+        unitCodeSnapshot: unitCode,
+        takenDate: input.takenDate || now.slice(0, 10),
+        quantity: Math.round(input.quantity * 10000) / 10000,
+        returnedQuantity: Math.round(returnedQty * 10000) / 10000,
+        unitCost: Math.round(effectiveCost * 100) / 100,
+        totalCost,
+        deductedFromStock: Boolean(input.deductFromStock),
+        ...(linkedTransaction ? { linkedTransactionId: linkedTransaction.id } : {}),
+        notes: input.notes.trim(),
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      const next = [created, ...craftsmanMaterialLogsRef.current].sort(
+        (a, b) => b.takenDate.localeCompare(a.takenDate) || b.createdAt.localeCompare(a.createdAt)
+      );
+      setCraftsmanMaterialLogs(next);
+      craftsmanMaterialLogsRef.current = next;
+      inventoryStorage.saveCraftsmanMaterialLogs(next);
+      enqueueSyncOperation({ kind: 'upsert_craftsman_material_log', log: created });
+
+      recordActivity(
+        'craftsman_material_log',
+        created.id,
+        `${material.materialCode} · ${craftsman.name}`,
+        'issued',
+        `${craftsman.name} took ${created.quantity} ${unitCode || 'units'} of ${material.materialName} for ${project.projectCode} on ${created.takenDate}`
+      );
+
+      return { ok: true, log: created, transaction: linkedTransaction };
+    },
+    [enqueueSyncOperation, recordActivity, recordTransaction]
+  );
+
+  const updateCraftsmanMaterialLog = useCallback(
+    (
+      id: string,
+      patch: {
+        craftsmanId: string;
+        projectId: string;
+        materialId: string;
+        takenDate: string;
+        quantity: number;
+        returnedQuantity?: number;
+        unitCost: number;
+        notes: string;
+      }
+    ): { ok: boolean; error?: string; log?: CraftsmanMaterialLog } => {
+      const existing = craftsmanMaterialLogsRef.current.find((l) => l.id === id);
+      if (!existing) return { ok: false, error: 'Material log entry could not be found.' };
+
+      const craftsman = craftsmenRef.current.find((c) => c.id === patch.craftsmanId);
+      const project = craftsmanProjectsRef.current.find((p) => p.id === patch.projectId);
+      const material = materialsRef.current.find((m) => m.id === patch.materialId);
+      if (!craftsman || !project || !material) {
+        return { ok: false, error: 'Craftsman, work/project, or material selection is invalid.' };
+      }
+      if (!Number.isFinite(patch.quantity) || patch.quantity <= 0) {
+        return { ok: false, error: 'Quantity taken must be greater than 0.' };
+      }
+
+      const returnedQty = Math.max(0, Number(patch.returnedQuantity) || 0);
+      const unitCost = Math.max(0, Number(patch.unitCost) || 0);
+      const netQty = Math.max(0, patch.quantity - returnedQty);
+      const totalCost = Math.round(netQty * unitCost * 100) / 100;
+      const unitCode = unitsRef.current.find((u) => u.id === material.unitId)?.code ?? '';
+
+      let nextLinkedTxId = existing.linkedTransactionId;
+      const stockAffectingChanged =
+        existing.deductedFromStock &&
+        (existing.materialId !== patch.materialId ||
+          existing.quantity !== patch.quantity ||
+          existing.takenDate !== patch.takenDate ||
+          existing.unitCost !== unitCost);
+
+      if (stockAffectingChanged && existing.linkedTransactionId) {
+        if (transactionsRef.current.some((t) => t.id === existing.linkedTransactionId)) {
+          deleteTransaction(existing.linkedTransactionId);
+        }
+        const reTx = recordTransaction({
+          materialId: material.id,
+          type: 'usage',
+          quantity: patch.quantity,
+          unitCost,
+          reference: project.projectCode,
+          reasonOrDepartment: project.title,
+          counterparty: craftsman.name,
+          performedBy: craftsman.name,
+          transactionDate: patch.takenDate,
+          notes:
+            patch.notes.trim() ||
+            `Material taken by ${craftsman.name} for ${project.projectCode} · ${project.title}`,
+          projectName: project.title,
+          issuedQuantity: patch.quantity,
+          returnedQuantity: returnedQty > 0 ? returnedQty : undefined,
+          skipCraftsmanAutoLink: true,
+        });
+        if (!reTx.ok || !reTx.transaction) {
+          return { ok: false, error: reTx.error ?? 'Failed updating linked stock usage.' };
+        }
+        nextLinkedTxId = reTx.transaction.id;
+      }
+
+      const now = new Date().toISOString();
+      const updated: CraftsmanMaterialLog = {
+        ...existing,
+        craftsmanId: craftsman.id,
+        projectId: project.id,
+        materialId: material.id,
+        materialCodeSnapshot: material.materialCode,
+        materialNameSnapshot: material.materialName,
+        unitCodeSnapshot: unitCode,
+        takenDate: patch.takenDate,
+        quantity: Math.round(patch.quantity * 10000) / 10000,
+        returnedQuantity: Math.round(returnedQty * 10000) / 10000,
+        unitCost: Math.round(unitCost * 100) / 100,
+        totalCost,
+        ...(nextLinkedTxId ? { linkedTransactionId: nextLinkedTxId } : {}),
+        notes: patch.notes.trim(),
+        updatedAt: now,
+      };
+
+      const next = craftsmanMaterialLogsRef.current
+        .map((l) => (l.id === id ? updated : l))
+        .sort(
+          (a, b) => b.takenDate.localeCompare(a.takenDate) || b.createdAt.localeCompare(a.createdAt)
+        );
+      setCraftsmanMaterialLogs(next);
+      craftsmanMaterialLogsRef.current = next;
+      inventoryStorage.saveCraftsmanMaterialLogs(next);
+      enqueueSyncOperation({ kind: 'upsert_craftsman_material_log', log: updated });
+
+      recordActivity(
+        'craftsman_material_log',
+        updated.id,
+        `${material.materialCode} · ${craftsman.name}`,
+        'updated',
+        `Updated date-wise log (${updated.takenDate}, qty ${updated.quantity})`
+      );
+      return { ok: true, log: updated };
+    },
+    [deleteTransaction, enqueueSyncOperation, recordActivity, recordTransaction]
+  );
+
   const syncNow = useCallback(async () => {
     if (!user || !isVerified) {
       setSyncError('Sign in with a verified email account to synchronize with cloud storage.');
@@ -2098,6 +2897,9 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         transactions: transactionsRef.current,
         activities: activitiesRef.current,
         purchaseOrders: purchaseOrdersRef.current,
+        craftsmen: craftsmenRef.current,
+        craftsmanProjects: craftsmanProjectsRef.current,
+        craftsmanMaterialLogs: craftsmanMaterialLogsRef.current,
       };
       const summary = await migrateLocalDataToCloud(user.uid, localSnapshot);
       setPreMigrationBackup(inventoryStorage.getPreMigrationBackup());
@@ -2231,6 +3033,9 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           transactions: transactionsRef.current,
           activities: activitiesRef.current,
           purchaseOrders: purchaseOrdersRef.current,
+          craftsmen: craftsmenRef.current,
+          craftsmanProjects: craftsmanProjectsRef.current,
+          craftsmanMaterialLogs: craftsmanMaterialLogsRef.current,
         };
         const created = await createCloudBackup(user.uid, label, snapshot);
         setCloudBackups((prev) => [created, ...prev]);
@@ -2268,6 +3073,9 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           transactions: transactionsRef.current,
           activities: activitiesRef.current,
           purchaseOrders: purchaseOrdersRef.current,
+          craftsmen: craftsmenRef.current,
+          craftsmanProjects: craftsmanProjectsRef.current,
+          craftsmanMaterialLogs: craftsmanMaterialLogsRef.current,
         };
         inventoryStorage.saveDataCleared(false);
         const res = await restoreCloudBackup(user.uid, backup, mode, currentSnapshot);
@@ -2302,6 +3110,9 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         transactions: transactionsRef.current,
         activities: activitiesRef.current,
         purchaseOrders: purchaseOrdersRef.current,
+        craftsmen: craftsmenRef.current,
+        craftsmanProjects: craftsmanProjectsRef.current,
+        craftsmanMaterialLogs: craftsmanMaterialLogsRef.current,
       },
       workshopSettings,
       workshopBranding,
@@ -2526,6 +3337,9 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           transactions: transactionsRef.current,
           activities: activitiesRef.current,
           purchaseOrders: purchaseOrdersRef.current,
+          craftsmen: craftsmenRef.current,
+          craftsmanProjects: craftsmanProjectsRef.current,
+          craftsmanMaterialLogs: craftsmanMaterialLogsRef.current,
         },
         validation.bundle.data
       );
@@ -2547,6 +3361,9 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           transactions: transactionsRef.current,
           activities: activitiesRef.current,
           purchaseOrders: purchaseOrdersRef.current,
+          craftsmen: craftsmenRef.current,
+          craftsmanProjects: craftsmanProjectsRef.current,
+          craftsmanMaterialLogs: craftsmanMaterialLogsRef.current,
         };
         inventoryStorage.saveDataCleared(false);
         const plan = planNonOverwritingImport(currentSnapshot, bundle.data);
@@ -2621,6 +3438,9 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               transactions: latestBackup.snapshot.transactions,
               activities: latestBackup.snapshot.activities,
               purchaseOrders: latestBackup.snapshot.purchaseOrders ?? [],
+              craftsmen: latestBackup.snapshot.craftsmen ?? [],
+              craftsmanProjects: latestBackup.snapshot.craftsmanProjects ?? [],
+              craftsmanMaterialLogs: latestBackup.snapshot.craftsmanMaterialLogs ?? [],
             }
           : {
               materials: DEFAULT_MATERIALS,
@@ -2629,6 +3449,9 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               transactions: DEFAULT_TRANSACTIONS,
               activities: DEFAULT_ACTIVITIES,
               purchaseOrders: [],
+              craftsmen: [],
+              craftsmanProjects: [],
+              craftsmanMaterialLogs: [],
             };
 
         if (!useCloudBackup) {
@@ -2710,6 +3533,9 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         transactions: [],
         activities: [],
         purchaseOrders: [],
+        craftsmen: [],
+        craftsmanProjects: [],
+        craftsmanMaterialLogs: [],
       });
       inventoryStorage.savePreMigrationBackup(null);
       setPreMigrationBackup(null);
@@ -2925,6 +3751,64 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             `Deleted ${ids.length} purchase order(s)`
           );
           const summary = `Deleted ${ids.length} purchase order(s).`;
+          setSyncNotice(summary);
+          return { ok: true, summary };
+        }
+
+        if (target === 'craftsmen') {
+          const logIds = craftsmanMaterialLogsRef.current.map((l) => l.id);
+          const projIds = craftsmanProjectsRef.current.map((p) => p.id);
+          const crIds = craftsmenRef.current.map((c) => c.id);
+          const totalCount = logIds.length + projIds.length + crIds.length;
+          if (totalCount === 0) {
+            return { ok: false, error: 'No craftsman records exist to delete.' };
+          }
+          if (cloudReady && user) {
+            await deleteDocumentsByIdsCloud(user.uid, 'craftsmanMaterialLogs', logIds);
+            await deleteDocumentsByIdsCloud(user.uid, 'craftsmanProjects', projIds);
+            await deleteDocumentsByIdsCloud(user.uid, 'craftsmen', crIds);
+            const logSet = new Set(logIds);
+            const projSet = new Set(projIds);
+            const crSet = new Set(crIds);
+            updatePendingQueue((prev) =>
+              prev.filter((op) => {
+                if (op.payload.kind === 'upsert_craftsman_material_log') return !logSet.has(op.payload.log.id);
+                if (op.payload.kind === 'delete_craftsman_material_log') return !logSet.has(op.payload.logId);
+                if (op.payload.kind === 'upsert_craftsman_project') return !projSet.has(op.payload.project.id);
+                if (op.payload.kind === 'delete_craftsman_project') return !projSet.has(op.payload.projectId);
+                if (op.payload.kind === 'upsert_craftsman') return !crSet.has(op.payload.craftsman.id);
+                if (op.payload.kind === 'delete_craftsman') return !crSet.has(op.payload.craftsmanId);
+                return true;
+              })
+            );
+          } else {
+            for (const id of logIds) {
+              enqueueSyncOperation({ kind: 'delete_craftsman_material_log', logId: id });
+            }
+            for (const id of projIds) {
+              enqueueSyncOperation({ kind: 'delete_craftsman_project', projectId: id });
+            }
+            for (const id of crIds) {
+              enqueueSyncOperation({ kind: 'delete_craftsman', craftsmanId: id });
+            }
+          }
+          setCraftsmanMaterialLogs([]);
+          craftsmanMaterialLogsRef.current = [];
+          inventoryStorage.saveCraftsmanMaterialLogs([]);
+          setCraftsmanProjects([]);
+          craftsmanProjectsRef.current = [];
+          inventoryStorage.saveCraftsmanProjects([]);
+          setCraftsmen([]);
+          craftsmenRef.current = [];
+          inventoryStorage.saveCraftsmen([]);
+          recordActivity(
+            'craftsman',
+            'BULK',
+            'All Craftsmen & Works',
+            'deleted',
+            `Deleted ${crIds.length} craftsman(men), ${projIds.length} work(s), and ${logIds.length} material log(s)`
+          );
+          const summary = `Deleted ${crIds.length} craftsman(men), ${projIds.length} work(s), and ${logIds.length} material record(s).`;
           setSyncNotice(summary);
           return { ok: true, summary };
         }
@@ -3168,6 +4052,19 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       updatePurchaseOrder,
       deletePurchaseOrder,
       receivePurchaseOrderItems,
+      craftsmen,
+      craftsmanProjects,
+      craftsmanMaterialLogs,
+      addCraftsman,
+      updateCraftsman,
+      deleteCraftsman,
+      addCraftsmanProject,
+      updateCraftsmanProject,
+      deleteCraftsmanProject,
+      recordCraftsmanMaterialLog,
+      updateCraftsmanMaterialLog,
+      deleteCraftsmanMaterialLog,
+      syncCraftsmenFromDailyUsage,
       isOnline,
       autoSyncEnabled,
       setAutoSyncEnabled,
@@ -3207,6 +4104,8 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [
       activities,
       addCategory,
+      addCraftsman,
+      addCraftsmanProject,
       addMaterial,
       addUnit,
       autoSyncEnabled,
@@ -3219,10 +4118,16 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       cloudBackups,
       confirmImportBundle,
       conflicts,
+      craftsmanMaterialLogs,
+      craftsmanProjects,
+      craftsmen,
       createManualBackup,
       createPurchaseOrder,
       deleteAllData,
       deleteCategory,
+      deleteCraftsman,
+      deleteCraftsmanMaterialLog,
+      deleteCraftsmanProject,
       deleteMaterial,
       deleteNavigationData,
       deletePurchaseOrder,
@@ -3245,6 +4150,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       previewImportJson,
       purchaseOrders,
       receivePurchaseOrderItems,
+      recordCraftsmanMaterialLog,
       recordTransaction,
       reorderCategories,
       reorderUnits,
@@ -3257,6 +4163,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       reverseTransaction,
       runMigrationToCloud,
       setAutoSyncEnabled,
+      syncCraftsmenFromDailyUsage,
       syncError,
       syncNotice,
       syncNow,
@@ -3268,6 +4175,9 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       units,
       updateAutoSyncPrefs,
       updateCategory,
+      updateCraftsman,
+      updateCraftsmanMaterialLog,
+      updateCraftsmanProject,
       updateMaterial,
       updatePurchaseOrder,
       updateUnit,

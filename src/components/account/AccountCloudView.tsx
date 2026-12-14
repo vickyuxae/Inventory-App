@@ -60,6 +60,18 @@ function describePendingOperation(op: PendingSyncOperation): string {
       return `Save purchase order ${p.purchaseOrder.poNumber} (${p.purchaseOrder.supplierName})`;
     case 'delete_purchase_order':
       return `Delete purchase order ${p.purchaseOrderId}`;
+    case 'upsert_craftsman':
+      return `Save craftsman ${p.craftsman.name} (${p.craftsman.id})`;
+    case 'delete_craftsman':
+      return `Delete craftsman ${p.craftsmanId}`;
+    case 'upsert_craftsman_project':
+      return `Save work ${p.project.projectCode} (${p.project.title})`;
+    case 'delete_craftsman_project':
+      return `Delete work ${p.projectId}`;
+    case 'upsert_craftsman_material_log':
+      return `Save material issue log ${p.log.id} (${p.log.takenDate})`;
+    case 'delete_craftsman_material_log':
+      return `Delete material issue log ${p.logId}`;
     case 'record_activity':
       return `Audit log: ${p.activity.summary}`;
   }

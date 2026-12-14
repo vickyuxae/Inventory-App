@@ -214,7 +214,7 @@ service cloud.firestore {
         && data.keys().hasOnly(['id', 'ownerId', 'entityType', 'entityId', 'entityLabel', 'action', 'summary', 'clientTimestamp', 'createdAt'])
         && data.id is string && data.id == activityId
         && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
-        && data.entityType in ['material', 'category', 'unit', 'transaction', 'purchase_order']
+        && data.entityType in ['material', 'category', 'unit', 'transaction', 'purchase_order', 'craftsman', 'craftsman_project', 'craftsman_material_log']
         && data.entityId is string && data.entityId.size() <= 128
         && data.entityLabel is string && data.entityLabel.size() <= 300
         && data.action in ['created', 'updated', 'archived', 'restored', 'deleted', 'received', 'issued', 'returned', 'wasted', 'adjusted']
@@ -274,6 +274,88 @@ service cloud.firestore {
         && isOptionalString(data, 'notes', 2000)
         && isOptionalString(data, 'preparedBy', 120)
         && isOptionalString(data, 'approvedBy', 120)
+        && isOptionalString(data, 'clientCreatedAt', 64)
+        && isOptionalString(data, 'clientUpdatedAt', 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCraftsman(data, userId, craftsmanId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'specialty', 'phone', 'dailyRate', 'notes', 'status',
+          'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == craftsmanId
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && isOptionalString(data, 'specialty', 120)
+        && isOptionalString(data, 'phone', 40)
+        && isOptionalNonNegativeNumber(data, 'dailyRate')
+        && isOptionalString(data, 'notes', 1000)
+        && data.status in ['Active', 'Inactive']
+        && isOptionalString(data, 'clientCreatedAt', 64)
+        && isOptionalString(data, 'clientUpdatedAt', 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCraftsmanProject(data, userId, projectId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'craftsmanId', 'projectCode', 'title', 'startDate', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'craftsmanId', 'projectCode', 'title', 'clientName', 'description',
+          'startDate', 'targetDate', 'completedDate', 'status', 'notes',
+          'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == projectId
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.craftsmanId is string && isValidId(data.craftsmanId)
+        && data.projectCode is string && data.projectCode.size() >= 1 && data.projectCode.size() <= 64
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && isOptionalString(data, 'clientName', 160)
+        && isOptionalString(data, 'description', 2000)
+        && data.startDate is string && data.startDate.size() >= 4 && data.startDate.size() <= 32
+        && isOptionalString(data, 'targetDate', 32)
+        && isOptionalString(data, 'completedDate', 32)
+        && data.status in ['Planned', 'In Progress', 'Completed', 'On Hold']
+        && isOptionalString(data, 'notes', 2000)
+        && isOptionalString(data, 'clientCreatedAt', 64)
+        && isOptionalString(data, 'clientUpdatedAt', 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCraftsmanMaterialLog(data, userId, logId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'craftsmanId', 'projectId', 'materialId', 'takenDate',
+          'quantity', 'unitCost', 'totalCost', 'deductedFromStock', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'craftsmanId', 'projectId', 'materialId',
+          'materialCodeSnapshot', 'materialNameSnapshot', 'unitCodeSnapshot',
+          'takenDate', 'quantity', 'returnedQuantity', 'unitCost', 'totalCost',
+          'deductedFromStock', 'linkedTransactionId', 'notes',
+          'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == logId
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.craftsmanId is string && isValidId(data.craftsmanId)
+        && data.projectId is string && isValidId(data.projectId)
+        && data.materialId is string && isValidId(data.materialId)
+        && isOptionalString(data, 'materialCodeSnapshot', 64)
+        && isOptionalString(data, 'materialNameSnapshot', 200)
+        && isOptionalString(data, 'unitCodeSnapshot', 32)
+        && data.takenDate is string && data.takenDate.size() >= 4 && data.takenDate.size() <= 32
+        && data.quantity is number && data.quantity > 0
+        && isOptionalNonNegativeNumber(data, 'returnedQuantity')
+        && data.unitCost is number && data.unitCost >= 0
+        && data.totalCost is number && data.totalCost >= 0
+        && data.deductedFromStock is bool
+        && isOptionalString(data, 'linkedTransactionId', 128)
+        && isOptionalString(data, 'notes', 2000)
         && isOptionalString(data, 'clientCreatedAt', 64)
         && isOptionalString(data, 'clientUpdatedAt', 64)
         && data.createdAt is timestamp
@@ -650,6 +732,94 @@ service cloud.firestore {
           ]);
 
         allow delete: if isValidId(userId) && isValidId(purchaseOrderId) && isVerifiedOwner(userId);
+      }
+
+      // Workshop Craftsmen & Carpenters
+      match /craftsmen/{craftsmanId} {
+        allow get: if isValidId(userId) && isValidId(craftsmanId) && isVerifiedOwner(userId);
+        allow list: if isValidId(userId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(craftsmanId)
+          && isVerifiedOwner(userId)
+          && isValidCraftsman(incoming(), userId, craftsmanId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidId(craftsmanId)
+          && isVerifiedOwner(userId)
+          && isValidCraftsman(incoming(), userId, craftsmanId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'specialty', 'phone', 'dailyRate', 'notes', 'status',
+            'clientUpdatedAt', 'updatedAt'
+          ]);
+
+        allow delete: if isValidId(userId) && isValidId(craftsmanId) && isVerifiedOwner(userId);
+      }
+
+      // Works / Projects assigned to Craftsmen
+      match /craftsmanProjects/{projectId} {
+        allow get: if isValidId(userId) && isValidId(projectId) && isVerifiedOwner(userId);
+        allow list: if isValidId(userId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(projectId)
+          && isVerifiedOwner(userId)
+          && isValidCraftsmanProject(incoming(), userId, projectId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId)/craftsmen/$(incoming().craftsmanId));
+
+        allow update: if isValidId(userId) && isValidId(projectId)
+          && isVerifiedOwner(userId)
+          && isValidCraftsmanProject(incoming(), userId, projectId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'craftsmanId', 'projectCode', 'title', 'clientName', 'description',
+            'startDate', 'targetDate', 'completedDate', 'status', 'notes',
+            'clientUpdatedAt', 'updatedAt'
+          ])
+          && existsAfter(/databases/$(database)/documents/users/$(userId)/craftsmen/$(incoming().craftsmanId));
+
+        allow delete: if isValidId(userId) && isValidId(projectId) && isVerifiedOwner(userId);
+      }
+
+      // Date-Wise Raw Materials Taken by Craftsmen
+      match /craftsmanMaterialLogs/{logId} {
+        allow get: if isValidId(userId) && isValidId(logId) && isVerifiedOwner(userId);
+        allow list: if isValidId(userId) && isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) && isValidId(logId)
+          && isVerifiedOwner(userId)
+          && isValidCraftsmanMaterialLog(incoming(), userId, logId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId)/craftsmen/$(incoming().craftsmanId))
+          && existsAfter(/databases/$(database)/documents/users/$(userId)/craftsmanProjects/$(incoming().projectId));
+
+        allow update: if isValidId(userId) && isValidId(logId)
+          && isVerifiedOwner(userId)
+          && isValidCraftsmanMaterialLog(incoming(), userId, logId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'craftsmanId', 'projectId', 'materialId',
+            'materialCodeSnapshot', 'materialNameSnapshot', 'unitCodeSnapshot',
+            'takenDate', 'quantity', 'returnedQuantity', 'unitCost', 'totalCost',
+            'deductedFromStock', 'linkedTransactionId', 'notes',
+            'clientUpdatedAt', 'updatedAt'
+          ])
+          && existsAfter(/databases/$(database)/documents/users/$(userId)/craftsmen/$(incoming().craftsmanId))
+          && existsAfter(/databases/$(database)/documents/users/$(userId)/craftsmanProjects/$(incoming().projectId));
+
+        allow delete: if isValidId(userId) && isValidId(logId) && isVerifiedOwner(userId);
       }
     }
   }
