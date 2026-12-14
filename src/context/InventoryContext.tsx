@@ -84,6 +84,10 @@ import {
   DEFAULT_TRANSACTIONS,
   DEFAULT_UNITS,
 } from '../data/seedData';
+import {
+  DELIVERY_SHEETS_CATEGORY_SEED,
+  isDeliverySheetCategory,
+} from '../services/materialClassification';
 import { formatFirestoreErrorForUser } from '../lib/firebase';
 import { useAuth } from './AuthContext';
 import { mapTransactionTypeToSeries, useSettings } from './SettingsContext';
@@ -115,6 +119,7 @@ interface InventoryContextValue {
   reorderCategories: (orderedIds: string[]) => void;
   moveCategory: (id: string, direction: 'up' | 'down' | 'top' | 'bottom') => void;
   resetCategoryOrder: () => void;
+  ensureDeliverySheetsCategory: () => Category;
 
   // Unit CRUD & Ordering
   addUnit: (data: {
@@ -1555,6 +1560,58 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     categoriesRef.current = next;
     inventoryStorage.saveCategories(next);
   }, []);
+
+  const ensureDeliverySheetsCategory = useCallback((): Category => {
+    const existing = categoriesRef.current.find(
+      (c) => c.id === DELIVERY_SHEETS_CATEGORY_SEED.id || isDeliverySheetCategory(c)
+    );
+    if (existing) {
+      inventoryStorage.markDeliveryCategoryEnsured();
+      return existing;
+    }
+    const now = new Date().toISOString();
+    const created: Category = {
+      ...DELIVERY_SHEETS_CATEGORY_SEED,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const next = sortCategoriesByPreference([...categoriesRef.current, created]);
+    setCategories(next);
+    categoriesRef.current = next;
+    inventoryStorage.saveCategories(next);
+    inventoryStorage.markDeliveryCategoryEnsured();
+    enqueueSyncOperation({ kind: 'upsert_category', category: created });
+    return created;
+  }, [enqueueSyncOperation]);
+
+  useEffect(() => {
+    if (isConfigured && !authReady) return;
+    if (migrationCandidate || migrationBusy || syncingNow) return;
+    if (isConfigured && user && isVerified && liveSyncReadyForUid !== user.uid) return;
+    if (inventoryStorage.getDataCleared() || inventoryStorage.isCategoriesExplicitlyEmpty()) return;
+    if (inventoryStorage.isDeliveryCategoryEnsured()) return;
+
+    const alreadyHas = categoriesRef.current.some(
+      (c) => c.id === DELIVERY_SHEETS_CATEGORY_SEED.id || isDeliverySheetCategory(c)
+    );
+    if (alreadyHas) {
+      inventoryStorage.markDeliveryCategoryEnsured();
+      return;
+    }
+
+    ensureDeliverySheetsCategory();
+  }, [
+    authReady,
+    categories.length,
+    ensureDeliverySheetsCategory,
+    isConfigured,
+    isVerified,
+    liveSyncReadyForUid,
+    migrationBusy,
+    migrationCandidate,
+    syncingNow,
+    user,
+  ]);
 
   const addUnit = useCallback(
     (data: {
@@ -4039,6 +4096,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       reorderCategories,
       moveCategory,
       resetCategoryOrder,
+      ensureDeliverySheetsCategory,
       addUnit,
       updateUnit,
       deleteUnit,
@@ -4134,6 +4192,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       deleteTransaction,
       deleteUnit,
       dismissMigrationPrompt,
+      ensureDeliverySheetsCategory,
       exportInventoryJson,
       exportMaterialsData,
       exportSuppliersData,

@@ -65,6 +65,7 @@ const KEYS = {
   CRAFTSMAN_PROJECTS: 'fwim_v1_craftsman_projects',
   CRAFTSMAN_MATERIAL_LOGS: 'fwim_v1_craftsman_material_logs',
   SYNCED_USAGE_TX_IDS: 'fwim_v1_synced_usage_tx_ids',
+  DELIVERY_CAT_ENSURED: 'fwim_v1_delivery_cat_ensured',
 } as const;
 
 export const DEFAULT_AUTO_SYNC_PREFS: AutoSyncPreferences = {
@@ -560,6 +561,23 @@ export const inventoryStorage = {
   saveSyncedUsageTxIds(ids: string[]): void {
     if (typeof window === 'undefined') return;
     writeJSON(KEYS.SYNCED_USAGE_TX_IDS, Array.from(new Set(ids)));
+  },
+
+  isDeliveryCategoryEnsured(): boolean {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem(KEYS.DELIVERY_CAT_ENSURED) === 'true';
+    } catch {
+      return false;
+    }
+  },
+  markDeliveryCategoryEnsured(): void {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(KEYS.DELIVERY_CAT_ENSURED, 'true');
+    } catch {
+      // Ignore
+    }
   },
 };
 

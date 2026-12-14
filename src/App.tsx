@@ -212,6 +212,7 @@ function InventoryWorkspace() {
         route.view === 'wastage' ||
         route.view === 'adjustments') && (
         <StockOperationView
+          key={route.view}
           mode={route.view}
           onSelectMaterial={(id) => handleSelectMaterial(id, route.view as ReturnView)}
         />

@@ -25,6 +25,7 @@ import {
   PdfGenerationContext,
   PurchaseOrderLineItem,
 } from '../../services/pdfDocuments';
+import { formatIsoDateLocal } from '../../services/reportAnalytics';
 import { useReportExport } from './ReportExportContext';
 
 export type DocumentCenterTab =
@@ -58,7 +59,7 @@ export const DocumentCenterModal: React.FC<DocumentCenterModalProps> = ({
   // PO State
   const [poSupplier, setPoSupplier] = useState('');
   const [poContact, setPoContact] = useState('');
-  const [poDate, setPoDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [poDate, setPoDate] = useState(() => formatIsoDateLocal(new Date()));
   const [poDeliveryDate, setPoDeliveryDate] = useState('');
   const [poNotes, setPoNotes] = useState('');
   const [poItems, setPoItems] = useState<PurchaseOrderLineItem[]>([]);
@@ -66,8 +67,8 @@ export const DocumentCenterModal: React.FC<DocumentCenterModalProps> = ({
 
   // Statement & Register State
   const [statementSupplier, setStatementSupplier] = useState('');
-  const [registerDate, setRegisterDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [monthKey, setMonthKey] = useState(() => new Date().toISOString().slice(0, 7));
+  const [registerDate, setRegisterDate] = useState(() => formatIsoDateLocal(new Date()));
+  const [monthKey, setMonthKey] = useState(() => formatIsoDateLocal(new Date()).slice(0, 7));
   const [yearValue, setYearValue] = useState(() => String(new Date().getFullYear()));
 
   const unitMap = useMemo(() => new Map(units.map((u) => [u.id, u.code])), [units]);
@@ -90,6 +91,9 @@ export const DocumentCenterModal: React.FC<DocumentCenterModalProps> = ({
     setActiveTab(initialTab);
     setErrorMsg(null);
     setNoticeMsg(null);
+    const todayLocal = formatIsoDateLocal(new Date());
+    setPoDate(todayLocal);
+    setRegisterDate(todayLocal);
 
     if (!statementSupplier && supplierOptions.length > 0) {
       setStatementSupplier(supplierOptions[0]);

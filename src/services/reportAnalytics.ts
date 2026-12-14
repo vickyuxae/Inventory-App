@@ -17,7 +17,7 @@ export function formatIsoDateLocal(d: Date): string {
   return `${year}-${month}-${day}`;
 }
 
-export function createDefaultFilterState(datePreset: ExportDatePreset = 'all'): ReportFilterState {
+export function createDefaultFilterState(datePreset: ExportDatePreset = 'today'): ReportFilterState {
   return {
     datePreset,
     startDate: '',

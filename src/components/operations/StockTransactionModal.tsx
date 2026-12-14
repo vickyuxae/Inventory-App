@@ -1,7 +1,23 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, AlertCircle, QrCode, RefreshCw, Trash2, X } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowDownLeft,
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  QrCode,
+  RefreshCw,
+  Trash2,
+  UserPlus,
+  X,
+} from 'lucide-react';
 import { useInventory } from '../../context/InventoryContext';
 import { useSettings } from '../../context/SettingsContext';
+import {
+  getMaterialAliasSubtitle,
+  getMaterialSearchAliases,
+  isDeliverySheetMaterial,
+} from '../../services/materialClassification';
 import { formatCurrency, formatNumber } from '../../services/storage';
 import { TransactionType } from '../../types/inventory';
 import { BarcodeScannerModal } from '../common/BarcodeScannerModal';
@@ -72,9 +88,18 @@ export const StockTransactionModal: React.FC<StockTransactionModalProps> = ({
   defaultMaterialId,
   onClose,
 }) => {
-  const { materials, units, craftsmen, craftsmanProjects, recordTransaction } = useInventory();
+  const {
+    materials,
+    categories,
+    units,
+    craftsmen,
+    craftsmanProjects,
+    addCraftsman,
+    recordTransaction,
+  } = useInventory();
   const { workshopSettings } = useSettings();
   const activeMaterials = useMemo(() => materials.filter((m) => m.status === 'Active'), [materials]);
+  const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const unitMap = useMemo(() => new Map(units.map((u) => [u.id, u])), [units]);
 
   const [materialId, setMaterialId] = useState('');
@@ -97,24 +122,38 @@ export const StockTransactionModal: React.FC<StockTransactionModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [scannerOpen, setScannerOpen] = useState(false);
 
+  const [showQuickAddCraftsman, setShowQuickAddCraftsman] = useState(false);
+  const [quickCraftsmanName, setQuickCraftsmanName] = useState('');
+  const [quickCraftsmanSpecialty, setQuickCraftsmanSpecialty] = useState('Carpenter');
+  const [quickCraftsmanError, setQuickCraftsmanError] = useState<string | null>(null);
+
   const selectedMaterial = useMemo(
     () => activeMaterials.find((m) => m.id === materialId) ?? null,
     [activeMaterials, materialId]
   );
 
+  const selectedMaterialIsDeliverySheet = useMemo(() => {
+    if (!selectedMaterial) return false;
+    const cat = categoryMap.get(selectedMaterial.categoryId) ?? null;
+    return isDeliverySheetMaterial(selectedMaterial, cat);
+  }, [selectedMaterial, categoryMap]);
+
   const materialOptions = useMemo<SearchableSelectOption[]>(
     () =>
       activeMaterials.map((m) => {
         const u = unitMap.get(m.unitId)?.code ?? '';
+        const cat = categoryMap.get(m.categoryId) ?? null;
+        const aliasSub = getMaterialAliasSubtitle(m, cat);
+        const searchAliases = getMaterialSearchAliases(m, cat);
         return {
           value: m.id,
           label: `${m.materialCode} — ${m.materialName}`,
-          sublabel: [m.supplier, m.storageLocation].filter(Boolean).join(' · ') || undefined,
+          sublabel: [aliasSub, m.supplier, m.storageLocation].filter(Boolean).join(' · ') || undefined,
           badge: `${formatNumber(m.currentStock)} ${u}`,
-          searchText: `${m.materialCode} ${m.materialName} ${m.brand} ${m.supplier} ${m.storageLocation}`,
+          searchText: `${m.materialCode} ${m.materialName} ${m.brand} ${m.supplier} ${m.storageLocation} ${cat?.name ?? ''} ${searchAliases}`,
         };
       }),
-    [activeMaterials, unitMap]
+    [activeMaterials, unitMap, categoryMap]
   );
 
   // Initialize form defaults whenever modal opens or mode changes
@@ -142,6 +181,10 @@ export const StockTransactionModal: React.FC<StockTransactionModalProps> = ({
     setReturnedQuantity('');
     setWastageQuantity('');
     setErrorMsg(null);
+    setShowQuickAddCraftsman(false);
+    setQuickCraftsmanName('');
+    setQuickCraftsmanSpecialty('Carpenter');
+    setQuickCraftsmanError(null);
 
     if (mode === 'incoming') {
       setReasonOrDepartment(initialMat?.storageLocation ?? '');
@@ -494,10 +537,15 @@ export const StockTransactionModal: React.FC<StockTransactionModalProps> = ({
                       value={materialId}
                       options={materialOptions}
                       placeholder="Select active material..."
-                      searchPlaceholder="Search by material code, name, bay, or supplier..."
+                      searchPlaceholder="Search by code, name, Jaal / Mattress sheet, bay, or supplier..."
                       onChange={handleMaterialChange}
                     />
                   </div>
+                  {selectedMaterialIsDeliverySheet && (
+                    <p className="mt-1.5 text-[11px] font-medium text-[#9A5B25] dark:text-[#D48B4B]">
+                      Delivery Sheet (Jaal / Mattress Sheet) — Essential delivery sheet used with finished product dispatch.
+                    </p>
+                  )}
                 </div>
 
                 {/* Live Stock Projection Strip */}
@@ -703,19 +751,34 @@ export const StockTransactionModal: React.FC<StockTransactionModalProps> = ({
                   </div>
 
                   <div>
-                    <label htmlFor="tx-counterparty" className="block text-xs font-medium text-stone-700 dark:text-stone-300">
-                      {mode === 'incoming'
-                        ? 'Supplier'
-                        : mode === 'usage'
-                        ? 'Issued To (Craftsman)'
-                        : mode === 'returns'
-                        ? returnDirection === 'return_to_stock'
-                          ? 'Returned From (Craftsman / Bay)'
-                          : 'Supplier'
-                        : mode === 'wastage'
-                        ? 'Workstation / Storage Bay'
-                        : 'Storage Bay / Shelf'}
-                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="tx-counterparty" className="block text-xs font-medium text-stone-700 dark:text-stone-300">
+                        {mode === 'incoming'
+                          ? 'Supplier'
+                          : mode === 'usage'
+                          ? 'Issued To (Craftsman)'
+                          : mode === 'returns'
+                          ? returnDirection === 'return_to_stock'
+                            ? 'Returned From (Craftsman / Bay)'
+                            : 'Supplier'
+                          : mode === 'wastage'
+                          ? 'Workstation / Storage Bay'
+                          : 'Storage Bay / Shelf'}
+                      </label>
+                      {mode === 'usage' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowQuickAddCraftsman((v) => !v);
+                            setQuickCraftsmanError(null);
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#9A5B25] hover:underline dark:text-[#D48B4B] cursor-pointer"
+                        >
+                          <UserPlus className="h-3 w-3" />
+                          <span>{showQuickAddCraftsman ? 'Close' : '+ New Craftsman'}</span>
+                        </button>
+                      )}
+                    </div>
                     {mode === 'wastage' ? (
                       <select
                         id="tx-counterparty"
@@ -731,6 +794,69 @@ export const StockTransactionModal: React.FC<StockTransactionModalProps> = ({
                       </select>
                     ) : (
                       <>
+                        {mode === 'usage' && showQuickAddCraftsman && (
+                          <div className="mt-1.5 space-y-2 rounded-lg border border-stone-200 bg-stone-50 p-2.5 text-xs dark:border-stone-700 dark:bg-[#161513]">
+                            {quickCraftsmanError && (
+                              <div className="text-[11px] text-red-600 dark:text-red-400">
+                                {quickCraftsmanError}
+                              </div>
+                            )}
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                              <input
+                                type="text"
+                                placeholder="Carpenter / craftsman name *"
+                                value={quickCraftsmanName}
+                                onChange={(e) => setQuickCraftsmanName(e.target.value)}
+                                className="h-8 rounded-md border border-stone-300 bg-white px-2.5 text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                              />
+                              <input
+                                type="text"
+                                placeholder="Trade (e.g. Carpenter)"
+                                value={quickCraftsmanSpecialty}
+                                onChange={(e) => setQuickCraftsmanSpecialty(e.target.value)}
+                                className="h-8 rounded-md border border-stone-300 bg-white px-2.5 text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                              />
+                            </div>
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setShowQuickAddCraftsman(false);
+                                  setQuickCraftsmanError(null);
+                                }}
+                                className="rounded-md border border-stone-300 bg-white px-2.5 py-1 text-[11px] font-medium text-stone-600 hover:bg-stone-100 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-300 cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const cleanName = quickCraftsmanName.trim();
+                                  if (!cleanName) {
+                                    setQuickCraftsmanError('Enter craftsman name.');
+                                    return;
+                                  }
+                                  const created = addCraftsman({
+                                    name: cleanName,
+                                    specialty: quickCraftsmanSpecialty.trim() || 'Carpenter',
+                                    phone: '',
+                                    dailyRate: 0,
+                                    status: 'Active',
+                                    notes: 'Added from Daily Usage',
+                                  });
+                                  setCounterparty(created.name);
+                                  setQuickCraftsmanName('');
+                                  setQuickCraftsmanSpecialty('Carpenter');
+                                  setQuickCraftsmanError(null);
+                                  setShowQuickAddCraftsman(false);
+                                }}
+                                className="rounded-md bg-[#9A5B25] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#824B1D] cursor-pointer"
+                              >
+                                Save &amp; Select
+                              </button>
+                            </div>
+                          </div>
+                        )}
                         <input
                           id="tx-counterparty"
                           type="text"
@@ -747,11 +873,37 @@ export const StockTransactionModal: React.FC<StockTransactionModalProps> = ({
                           className={inputBase}
                         />
                         {mode === 'usage' && craftsmen.length > 0 && (
-                          <datalist id="tx-craftsmen-list">
-                            {craftsmen.map((c) => (
-                              <option key={c.id} value={c.name} />
-                            ))}
-                          </datalist>
+                          <>
+                            <datalist id="tx-craftsmen-list">
+                              {craftsmen.map((c) => (
+                                <option key={c.id} value={c.name} />
+                              ))}
+                            </datalist>
+                            <div className="mt-1.5 max-h-24 divide-y divide-stone-100 overflow-y-auto rounded-md border border-stone-200 dark:divide-stone-800 dark:border-stone-700">
+                              {craftsmen.map((c) => {
+                                const isChosen =
+                                  counterparty.trim().toLowerCase() === c.name.trim().toLowerCase();
+                                return (
+                                  <button
+                                    key={c.id}
+                                    type="button"
+                                    onClick={() => setCounterparty(c.name)}
+                                    className={`flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-[11px] transition-colors cursor-pointer ${
+                                      isChosen
+                                        ? 'bg-amber-50/80 font-semibold text-[#9A5B25] dark:bg-[#9A5B25]/15 dark:text-[#D48B4B]'
+                                        : 'text-stone-700 hover:bg-stone-50 dark:text-stone-300 dark:hover:bg-[#252320]'
+                                    }`}
+                                  >
+                                    <span className="truncate">
+                                      {c.name}
+                                      {c.specialty ? ` · ${c.specialty}` : ''}
+                                    </span>
+                                    {isChosen && <Check className="h-3 w-3 shrink-0" />}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </>
                         )}
                       </>
                     )}

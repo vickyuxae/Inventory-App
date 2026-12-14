@@ -77,7 +77,7 @@ export const MaterialListView: React.FC<MaterialListViewProps> = ({
 
   // Phase 9: Period filter and column customization
   const [exportFilters, setExportFilters] = useState<ReportFilterState>(() =>
-    createDefaultFilterState('all')
+    createDefaultFilterState('today')
   );
   const [selectedColumns, setSelectedColumns] = useState<InventoryExportColumnKey[]>(
     () => DEFAULT_INVENTORY_EXPORT_COLUMNS

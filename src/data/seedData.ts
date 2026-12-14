@@ -67,6 +67,16 @@ export const DEFAULT_CATEGORIES: Category[] = [
     updatedAt: SEED_TIMESTAMP,
   },
   {
+    id: 'cat-delivery-sheets',
+    name: 'Delivery & Product Sheets',
+    description:
+      'Jaal and Mattress Sheets (same delivery protective sheets) used with the delivery of finished furniture products.',
+    subcategories: ['Jaal / Mattress Sheets', 'Delivery Protective Sheets', 'Furniture Delivery Covers'],
+    isDefault: true,
+    createdAt: SEED_TIMESTAMP,
+    updatedAt: SEED_TIMESTAMP,
+  },
+  {
     id: 'cat-other-materials',
     name: 'Other Materials',
     description: 'Tempered glass inserts, felt pads, brass inlay strips, and miscellaneous workshop consumables.',

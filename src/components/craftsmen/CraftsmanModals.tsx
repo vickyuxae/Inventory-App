@@ -2,19 +2,29 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   Calendar,
+  Check,
   FileSpreadsheet,
   Hammer,
   Package,
   Pencil,
   Plus,
   Printer,
+  Search,
   Trash2,
   User,
+  UserPlus,
   Wrench,
   X,
 } from 'lucide-react';
 import { useInventory } from '../../context/InventoryContext';
 import { useSettings } from '../../context/SettingsContext';
+import {
+  generateNextMaterialCode,
+  getMaterialAliasSubtitle,
+  getMaterialSearchAliases,
+  isDeliverySheetCategory,
+  isDeliverySheetMaterial,
+} from '../../services/materialClassification';
 import {
   formatCurrency,
   formatNumber,
@@ -366,8 +376,13 @@ export const ProjectFormModal: React.FC<ProjectFormModalProps> = ({
   onClose,
   onSaved,
 }) => {
-  const { craftsmen, craftsmanProjects, addCraftsmanProject, updateCraftsmanProject } =
-    useInventory();
+  const {
+    craftsmen,
+    craftsmanProjects,
+    addCraftsman,
+    addCraftsmanProject,
+    updateCraftsmanProject,
+  } = useInventory();
 
   const [craftsmanId, setCraftsmanId] = useState('');
   const [projectCode, setProjectCode] = useState('');
@@ -380,6 +395,11 @@ export const ProjectFormModal: React.FC<ProjectFormModalProps> = ({
   const [description, setDescription] = useState('');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
+
+  // Inline quick-create craftsman option
+  const [creatingQuickCraftsman, setCreatingQuickCraftsman] = useState(false);
+  const [quickCraftsmanName, setQuickCraftsmanName] = useState('');
+  const [quickCraftsmanSpecialty, setQuickCraftsmanSpecialty] = useState('Carpenter');
 
   useEffect(() => {
     if (!isOpen) return;
@@ -399,6 +419,9 @@ export const ProjectFormModal: React.FC<ProjectFormModalProps> = ({
     setStatus(editingProject?.status ?? 'In Progress');
     setDescription(editingProject?.description ?? '');
     setNotes(editingProject?.notes ?? '');
+    setCreatingQuickCraftsman(false);
+    setQuickCraftsmanName('');
+    setQuickCraftsmanSpecialty('Carpenter');
     setError('');
   }, [isOpen, editingProject, defaultCraftsmanId, craftsmen, craftsmanProjects]);
 
@@ -526,23 +549,81 @@ export const ProjectFormModal: React.FC<ProjectFormModalProps> = ({
           )}
 
           <div>
-            <label
-              htmlFor="wrk-craftsman"
-              className="block text-xs font-medium text-stone-700 dark:text-stone-300"
-            >
-              Assigned Craftsman / Carpenter <span className="text-red-600">*</span>
-            </label>
-            <div className="mt-1.5">
-              <SearchableSelect
-                id="wrk-craftsman"
-                value={craftsmanId}
-                options={craftsmanOptions}
-                placeholder="Select craftsman..."
-                searchPlaceholder="Search craftsman name or trade..."
-                emptyText="No craftsmen added yet."
-                onChange={setCraftsmanId}
-              />
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="wrk-craftsman"
+                className="block text-xs font-medium text-stone-700 dark:text-stone-300"
+              >
+                Assigned Craftsman / Carpenter <span className="text-red-600">*</span>
+              </label>
+              <button
+                type="button"
+                onClick={() => setCreatingQuickCraftsman((v) => !v)}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#9A5B25] hover:underline dark:text-[#D48B4B] cursor-pointer"
+              >
+                <UserPlus className="h-3 w-3" />
+                <span>{creatingQuickCraftsman ? 'Cancel New Carpenter' : 'New Craftsman / Carpenter'}</span>
+              </button>
             </div>
+
+            {creatingQuickCraftsman ? (
+              <div className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50/50 p-3 dark:border-amber-900/50 dark:bg-amber-950/20 space-y-2.5">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <input
+                    type="text"
+                    value={quickCraftsmanName}
+                    onChange={(e) => setQuickCraftsmanName(e.target.value)}
+                    placeholder="Craftsman Full Name *"
+                    className="h-9 rounded-lg border border-stone-300 bg-white px-2.5 text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                  />
+                  <input
+                    type="text"
+                    value={quickCraftsmanSpecialty}
+                    onChange={(e) => setQuickCraftsmanSpecialty(e.target.value)}
+                    placeholder="Trade / Specialty (e.g. Carpenter)"
+                    className="h-9 rounded-lg border border-stone-300 bg-white px-2.5 text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                  />
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!quickCraftsmanName.trim()) {
+                        setError('Enter the craftsman name to add.');
+                        return;
+                      }
+                      const created = addCraftsman({
+                        name: quickCraftsmanName.trim(),
+                        specialty: quickCraftsmanSpecialty.trim() || 'Carpenter',
+                        phone: '',
+                        dailyRate: 0,
+                        notes: '',
+                        status: 'Active',
+                      });
+                      setCraftsmanId(created.id);
+                      setCreatingQuickCraftsman(false);
+                      setQuickCraftsmanName('');
+                      setError('');
+                    }}
+                    className="rounded-md bg-[#9A5B25] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#824B1D] cursor-pointer"
+                  >
+                    Save &amp; Select Carpenter
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-1.5">
+                <SearchableSelect
+                  id="wrk-craftsman"
+                  value={craftsmanId}
+                  options={craftsmanOptions}
+                  placeholder="Select craftsman..."
+                  searchPlaceholder="Search craftsman name or trade..."
+                  emptyText="No craftsmen added yet — click New Craftsman above."
+                  onChange={setCraftsmanId}
+                />
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -741,25 +822,31 @@ interface MaterialLogFormModalProps {
   onRequestAddCraftsman?: () => void;
 }
 
+type MaterialPickerScope = 'all' | 'carpentry' | 'delivery_sheets';
+
 export const MaterialLogFormModal: React.FC<MaterialLogFormModalProps> = ({
   isOpen,
   editingLog,
   defaultCraftsmanId,
   defaultProjectId,
   onClose,
-  onRequestAddCraftsman,
 }) => {
   const {
     craftsmen,
     craftsmanProjects,
     materials,
+    categories,
     units,
+    addCraftsman,
     addCraftsmanProject,
+    addMaterial,
+    ensureDeliverySheetsCategory,
     recordCraftsmanMaterialLog,
     updateCraftsmanMaterialLog,
   } = useInventory();
   const { workshopSettings } = useSettings();
 
+  const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const unitMap = useMemo(() => new Map(units.map((u) => [u.id, u])), [units]);
   const activeMaterials = useMemo(
     () =>
@@ -780,10 +867,30 @@ export const MaterialLogFormModal: React.FC<MaterialLogFormModalProps> = ({
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
 
-  // Inline quick-create work option if craftsman has no project yet
+  // Search & list filters right inside Log Materials modal so carpenters & materials stay visibly listed
+  const [craftsmanFilterText, setCraftsmanFilterText] = useState('');
+  const [materialFilterText, setMaterialFilterText] = useState('');
+  const [materialScope, setMaterialScope] = useState<MaterialPickerScope>('all');
+
+  // Inline Quick Add: New Craftsman / Carpenter
+  const [creatingQuickCraftsman, setCreatingQuickCraftsman] = useState(false);
+  const [quickCraftsmanName, setQuickCraftsmanName] = useState('');
+  const [quickCraftsmanSpecialty, setQuickCraftsmanSpecialty] = useState('Carpenter');
+  const [quickCraftsmanPhone, setQuickCraftsmanPhone] = useState('');
+
+  // Inline Quick Add: New Work / Project
   const [creatingQuickProject, setCreatingQuickProject] = useState(false);
   const [quickProjectTitle, setQuickProjectTitle] = useState('');
   const [quickProjectClient, setQuickProjectClient] = useState('');
+
+  // Inline Quick Add: New Material / Delivery Sheet
+  const [creatingQuickMaterial, setCreatingQuickMaterial] = useState(false);
+  const [quickMaterialName, setQuickMaterialName] = useState('');
+  const [quickMaterialCategoryId, setQuickMaterialCategoryId] = useState('');
+  const [quickMaterialSubcategory, setQuickMaterialSubcategory] = useState('');
+  const [quickMaterialUnitId, setQuickMaterialUnitId] = useState('');
+  const [quickMaterialStock, setQuickMaterialStock] = useState('10');
+  const [quickMaterialCost, setQuickMaterialCost] = useState('0');
 
   useEffect(() => {
     if (!isOpen) return;
@@ -819,9 +926,31 @@ export const MaterialLogFormModal: React.FC<MaterialLogFormModalProps> = ({
     );
     setDeductFromStock(editingLog ? editingLog.deductedFromStock : true);
     setNotes(editingLog?.notes ?? '');
+
+    setCraftsmanFilterText('');
+    setMaterialFilterText('');
+    setMaterialScope('all');
+
+    setCreatingQuickCraftsman(false);
+    setQuickCraftsmanName('');
+    setQuickCraftsmanSpecialty('Carpenter');
+    setQuickCraftsmanPhone('');
+
     setCreatingQuickProject(false);
     setQuickProjectTitle('');
     setQuickProjectClient('');
+
+    const deliveryCat = categories.find((c) => isDeliverySheetCategory(c));
+    const sheetsUnit =
+      units.find((u) => u.id === 'unit-sheets' || u.code.toLowerCase() === 'sheets') ?? units[0];
+    setCreatingQuickMaterial(false);
+    setQuickMaterialName('');
+    setQuickMaterialCategoryId(deliveryCat?.id ?? categories[0]?.id ?? '');
+    setQuickMaterialSubcategory('');
+    setQuickMaterialUnitId(sheetsUnit?.id ?? '');
+    setQuickMaterialStock('10');
+    setQuickMaterialCost('0');
+
     setError('');
   }, [
     isOpen,
@@ -831,6 +960,8 @@ export const MaterialLogFormModal: React.FC<MaterialLogFormModalProps> = ({
     craftsmen,
     craftsmanProjects,
     activeMaterials,
+    categories,
+    units,
   ]);
 
   useEffect(() => {
@@ -846,6 +977,62 @@ export const MaterialLogFormModal: React.FC<MaterialLogFormModalProps> = ({
     () => craftsmanProjects.filter((p) => p.craftsmanId === craftsmanId),
     [craftsmanProjects, craftsmanId]
   );
+
+  const projectCountByCraftsman = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of craftsmanProjects) {
+      counts.set(p.craftsmanId, (counts.get(p.craftsmanId) ?? 0) + 1);
+    }
+    return counts;
+  }, [craftsmanProjects]);
+
+  const listedCraftsmen = useMemo(() => {
+    const q = craftsmanFilterText.trim().toLowerCase();
+    return [...craftsmen]
+      .filter((c) => {
+        if (!q) return true;
+        return [c.name, c.specialty, c.phone, c.id].join(' ').toLowerCase().includes(q);
+      })
+      .sort((a, b) => {
+        if (a.status !== b.status) return a.status === 'Active' ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      });
+  }, [craftsmen, craftsmanFilterText]);
+
+  const materialCountsByScope = useMemo(() => {
+    let delivery = 0;
+    let carpentry = 0;
+    for (const m of activeMaterials) {
+      const cat = categoryMap.get(m.categoryId) ?? null;
+      if (isDeliverySheetMaterial(m, cat)) delivery += 1;
+      else carpentry += 1;
+    }
+    return { all: activeMaterials.length, delivery, carpentry };
+  }, [activeMaterials, categoryMap]);
+
+  const listedMaterials = useMemo(() => {
+    const q = materialFilterText.trim().toLowerCase();
+    return activeMaterials.filter((m) => {
+      const cat = categoryMap.get(m.categoryId) ?? null;
+      const isDelivery = isDeliverySheetMaterial(m, cat);
+      if (materialScope === 'delivery_sheets' && !isDelivery) return false;
+      if (materialScope === 'carpentry' && isDelivery) return false;
+      if (!q) return true;
+      const aliases = getMaterialSearchAliases(m, cat);
+      const hay = [
+        m.materialName,
+        m.materialCode,
+        m.subcategory,
+        m.brand,
+        m.color,
+        cat?.name ?? '',
+        aliases,
+      ]
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [activeMaterials, categoryMap, materialFilterText, materialScope]);
 
   // Sync projectId when user switches craftsman manually
   const handleCraftsmanChange = (nextCraftsmanId: string) => {
@@ -869,19 +1056,15 @@ export const MaterialLogFormModal: React.FC<MaterialLogFormModalProps> = ({
   if (!isOpen) return null;
 
   const selectedMaterial = activeMaterials.find((m) => m.id === materialId) ?? null;
+  const selectedMaterialCategory = selectedMaterial
+    ? categoryMap.get(selectedMaterial.categoryId) ?? null
+    : null;
   const selectedUnit = selectedMaterial ? unitMap.get(selectedMaterial.unitId) : null;
   const qtyNum = Math.max(0, Number(quantity) || 0);
   const retNum = Math.max(0, Number(returnedQuantity) || 0);
   const netQty = Math.max(0, qtyNum - retNum);
   const costNum = Math.max(0, Number(unitCost) || 0);
   const estimatedTotal = Number((netQty * costNum).toFixed(2));
-
-  const craftsmanOptions: SearchableSelectOption[] = craftsmen.map((c) => ({
-    value: c.id,
-    label: c.name,
-    sublabel: c.specialty || c.id,
-    badge: c.status,
-  }));
 
   const projectOptions: SearchableSelectOption[] = craftsmanProjectsForSelected.map((p) => ({
     value: p.id,
@@ -890,20 +1073,30 @@ export const MaterialLogFormModal: React.FC<MaterialLogFormModalProps> = ({
     badge: p.status,
   }));
 
-  const materialOptions: SearchableSelectOption[] = activeMaterials.map((m) => {
-    const u = unitMap.get(m.unitId);
-    return {
-      value: m.id,
-      label: m.materialName,
-      sublabel: `${m.materialCode} · Stock: ${formatNumber(m.currentStock)} ${u?.code ?? ''}`,
-      badge: `${formatNumber(m.currentStock)} ${u?.code ?? ''}`,
-      searchText: `${m.materialCode} ${m.brand} ${m.color}`,
-    };
-  });
+  const handleCreateQuickCraftsman = () => {
+    if (!quickCraftsmanName.trim()) {
+      setError('Enter the craftsman / carpenter name.');
+      return;
+    }
+    const created = addCraftsman({
+      name: quickCraftsmanName.trim(),
+      specialty: quickCraftsmanSpecialty.trim() || 'Carpenter',
+      phone: quickCraftsmanPhone.trim(),
+      dailyRate: 0,
+      notes: 'Added from Log Materials',
+      status: 'Active',
+    });
+    setCraftsmanId(created.id);
+    setProjectId('');
+    setCreatingQuickCraftsman(false);
+    setQuickCraftsmanName('');
+    setQuickCraftsmanPhone('');
+    setError('');
+  };
 
   const handleCreateQuickProject = () => {
     if (!craftsmanId) {
-      setError('Select a craftsman first.');
+      setError('Select or create a craftsman first.');
       return;
     }
     if (!quickProjectTitle.trim()) {
@@ -932,6 +1125,84 @@ export const MaterialLogFormModal: React.FC<MaterialLogFormModalProps> = ({
     setError('');
   };
 
+  const applyDeliverySheetPreset = () => {
+    const deliveryCat = ensureDeliverySheetsCategory();
+    const sheetsUnit =
+      units.find((u) => u.id === 'unit-sheets' || u.code.toLowerCase() === 'sheets') ?? units[0];
+    setQuickMaterialCategoryId(deliveryCat.id);
+    setQuickMaterialSubcategory('Jaal / Mattress Sheets');
+    if (sheetsUnit) setQuickMaterialUnitId(sheetsUnit.id);
+    if (!quickMaterialName.trim()) {
+      setQuickMaterialName('Jaal / Mattress Sheet');
+    }
+  };
+
+  const handleCreateQuickMaterial = () => {
+    const trimmedName = quickMaterialName.trim();
+    if (!trimmedName) {
+      setError('Enter a name for the new material (e.g. Jaal / Mattress Sheet).');
+      return;
+    }
+    const resolvedCatId =
+      quickMaterialCategoryId || ensureDeliverySheetsCategory().id || categories[0]?.id || '';
+    const resolvedUnitId = quickMaterialUnitId || units[0]?.id || '';
+    if (!resolvedCatId || !resolvedUnitId) {
+      setError('Please pick a category and measurement unit.');
+      return;
+    }
+    const stockVal = Math.max(0, Number(quickMaterialStock) || 0);
+    const costVal = Math.max(0, Number(quickMaterialCost) || 0);
+    const chosenCat = categories.find((c) => c.id === resolvedCatId) ?? null;
+    const isDelivery =
+      isDeliverySheetCategory(chosenCat) ||
+      isDeliverySheetMaterial(
+        {
+          materialName: trimmedName,
+          subcategory: quickMaterialSubcategory,
+          categoryId: resolvedCatId,
+          notes: '',
+        },
+        chosenCat
+      );
+    const codePrefix = isDelivery ? 'DLV' : 'MAT';
+    const created = addMaterial({
+      materialCode: generateNextMaterialCode(materials, codePrefix),
+      materialName: trimmedName,
+      categoryId: resolvedCatId,
+      subcategory:
+        quickMaterialSubcategory.trim() ||
+        (isDelivery ? 'Jaal / Mattress Sheets' : ''),
+      description: isDelivery
+        ? 'Delivery protective sheet (Jaal / Mattress Sheet) used with delivery of finished furniture products.'
+        : '',
+      brand: '',
+      materialGrade: '',
+      thickness: '',
+      length: '',
+      width: '',
+      color: '',
+      unitId: resolvedUnitId,
+      currentStock: String(stockVal),
+      purchasePrice: String(costVal),
+      minimumStock: '5',
+      maximumStock: String(Math.max(50, stockVal * 2)),
+      storageLocation: isDelivery ? 'Delivery & Dispatch Bay' : '',
+      supplier: '',
+      notes: isDelivery ? 'Jaal and Mattress Sheets are the same delivery product sheet.' : '',
+      status: 'Active',
+    });
+
+    setMaterialId(created.id);
+    if (!editingLog) {
+      setUnitCost(String(created.purchasePrice));
+    }
+    setMaterialScope(isDelivery ? 'delivery_sheets' : 'all');
+    setCreatingQuickMaterial(false);
+    setQuickMaterialName('');
+    setQuickMaterialSubcategory('');
+    setError('');
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!takenDate) {
@@ -939,7 +1210,7 @@ export const MaterialLogFormModal: React.FC<MaterialLogFormModalProps> = ({
       return;
     }
     if (!craftsmanId) {
-      setError('Please select a craftsman.');
+      setError('Please select or add a craftsman / carpenter.');
       return;
     }
     if (!projectId) {
@@ -947,7 +1218,7 @@ export const MaterialLogFormModal: React.FC<MaterialLogFormModalProps> = ({
       return;
     }
     if (!materialId) {
-      setError('Please select a raw material.');
+      setError('Please select or add a material.');
       return;
     }
     if (!Number.isFinite(qtyNum) || qtyNum <= 0) {
@@ -1003,7 +1274,7 @@ export const MaterialLogFormModal: React.FC<MaterialLogFormModalProps> = ({
       aria-modal="true"
       aria-labelledby="log-modal-title"
     >
-      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col rounded-t-2xl sm:rounded-xl border border-stone-200 bg-white shadow-2xl dark:border-stone-800 dark:bg-[#1C1B19]">
+      <div className="flex max-h-[94vh] w-full max-w-3xl flex-col rounded-t-2xl sm:rounded-xl border border-stone-200 bg-white shadow-2xl dark:border-stone-800 dark:bg-[#1C1B19]">
         <div className="flex items-center justify-between border-b border-stone-200 px-5 py-4 dark:border-stone-800">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#9A5B25]/10 text-[#9A5B25] dark:bg-[#9A5B25]/20 dark:text-[#D48B4B]">
@@ -1014,10 +1285,11 @@ export const MaterialLogFormModal: React.FC<MaterialLogFormModalProps> = ({
                 id="log-modal-title"
                 className="text-base font-semibold text-stone-900 dark:text-stone-100"
               >
-                {editingLog ? 'Edit Material Issue Log' : 'Log Raw Material Taken by Date'}
+                {editingLog ? 'Edit Material Issue Log' : 'Log Materials & Delivery Sheets Taken'}
               </h2>
               <p className="text-[11px] text-stone-500 dark:text-stone-400">
-                Record raw materials issued to a craftsman for a specific work &amp; date
+                Select or add a carpenter, work, and carpentry raw material or Delivery Sheet (Jaal /
+                Mattress Sheets)
               </p>
             </div>
           </div>
@@ -1031,7 +1303,7 @@ export const MaterialLogFormModal: React.FC<MaterialLogFormModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="overflow-y-auto px-5 py-4 space-y-4">
+        <form onSubmit={handleSubmit} className="overflow-y-auto px-5 py-4 space-y-5">
           {error && (
             <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -1039,8 +1311,9 @@ export const MaterialLogFormModal: React.FC<MaterialLogFormModalProps> = ({
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
+          {/* Date + Listed Craftsmen / Carpenters with always-available New option */}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
+            <div className="md:col-span-4">
               <label
                 htmlFor="log-date"
                 className="block text-xs font-medium text-stone-700 dark:text-stone-300"
@@ -1053,42 +1326,135 @@ export const MaterialLogFormModal: React.FC<MaterialLogFormModalProps> = ({
                 required
                 value={takenDate}
                 onChange={(e) => setTakenDate(e.target.value)}
-                className="mt-1.5 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 font-mono text-sm text-stone-900 focus:border-[#9A5B25] focus:outline-none focus:ring-2 focus:ring-[#9A5B25]/20 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                className="mt-1.5 h-9 w-full rounded-lg border border-stone-300 bg-white px-3 font-mono text-sm text-stone-900 focus:border-[#9A5B25] focus:outline-none focus:ring-2 focus:ring-[#9A5B25]/20 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
               />
             </div>
 
-            <div>
-              <div className="flex items-center justify-between">
-                <label
-                  htmlFor="log-craftsman"
-                  className="block text-xs font-medium text-stone-700 dark:text-stone-300"
-                >
-                  Craftsman / Carpenter <span className="text-red-600">*</span>
+            <div className="md:col-span-8">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="block text-xs font-medium text-stone-700 dark:text-stone-300">
+                  Craftsman / Carpenter ({craftsmen.length} listed){' '}
+                  <span className="text-red-600">*</span>
                 </label>
-                {craftsmen.length === 0 && onRequestAddCraftsman && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onRequestAddCraftsman();
-                    }}
-                    className="text-[11px] font-semibold text-[#9A5B25] hover:underline dark:text-[#D48B4B] cursor-pointer"
-                  >
-                    + Add Craftsman
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setCreatingQuickCraftsman((v) => !v)}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#9A5B25] hover:underline dark:text-[#D48B4B] cursor-pointer"
+                >
+                  <UserPlus className="h-3 w-3" />
+                  <span>
+                    {creatingQuickCraftsman ? 'Cancel New Carpenter' : '+ New Craftsman / Carpenter'}
+                  </span>
+                </button>
               </div>
-              <div className="mt-1.5">
-                <SearchableSelect
-                  id="log-craftsman"
-                  value={craftsmanId}
-                  options={craftsmanOptions}
-                  placeholder="Select craftsman..."
-                  searchPlaceholder="Search craftsman..."
-                  emptyText="No craftsmen added yet."
-                  onChange={handleCraftsmanChange}
-                />
-              </div>
+
+              {creatingQuickCraftsman ? (
+                <div className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50/50 p-3 dark:border-amber-900/50 dark:bg-amber-950/20 space-y-2.5">
+                  <div className="text-[11px] font-semibold text-stone-700 dark:text-stone-300">
+                    Add New Craftsman / Carpenter
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    <input
+                      type="text"
+                      value={quickCraftsmanName}
+                      onChange={(e) => setQuickCraftsmanName(e.target.value)}
+                      placeholder="Full Name *"
+                      className="h-9 rounded-lg border border-stone-300 bg-white px-2.5 text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                    />
+                    <input
+                      type="text"
+                      value={quickCraftsmanSpecialty}
+                      onChange={(e) => setQuickCraftsmanSpecialty(e.target.value)}
+                      placeholder="Trade (e.g. Carpenter)"
+                      className="h-9 rounded-lg border border-stone-300 bg-white px-2.5 text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                    />
+                    <input
+                      type="text"
+                      value={quickCraftsmanPhone}
+                      onChange={(e) => setQuickCraftsmanPhone(e.target.value)}
+                      placeholder="Phone (optional)"
+                      className="h-9 rounded-lg border border-stone-300 bg-white px-2.5 text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                    />
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={handleCreateQuickCraftsman}
+                      className="rounded-md bg-[#9A5B25] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#824B1D] cursor-pointer"
+                    >
+                      Save &amp; Select Carpenter
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-1.5 rounded-lg border border-stone-200 bg-stone-50/70 dark:border-stone-700 dark:bg-[#171614]">
+                  {craftsmen.length > 5 && (
+                    <div className="border-b border-stone-200 p-2 dark:border-stone-800">
+                      <div className="relative">
+                        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />
+                        <input
+                          type="text"
+                          value={craftsmanFilterText}
+                          onChange={(e) => setCraftsmanFilterText(e.target.value)}
+                          placeholder="Filter listed carpenters by name or trade..."
+                          className="h-8 w-full rounded-md border border-stone-200 bg-white pl-8 pr-2.5 text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                        />
+                      </div>
+                    </div>
+                  )}
+                  {listedCraftsmen.length === 0 ? (
+                    <div className="px-3 py-3 text-center text-xs text-stone-500 dark:text-stone-400">
+                      {craftsmen.length === 0
+                        ? 'No carpenters registered yet — click "+ New Craftsman / Carpenter" above.'
+                        : 'No carpenters match that filter.'}
+                    </div>
+                  ) : (
+                    <div
+                      role="listbox"
+                      aria-label="Registered Craftsmen and Carpenters"
+                      className="max-h-32 overflow-y-auto divide-y divide-stone-200/70 dark:divide-stone-800"
+                    >
+                      {listedCraftsmen.map((c) => {
+                        const isSelected = c.id === craftsmanId;
+                        const worksCount = projectCountByCraftsman.get(c.id) ?? 0;
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            role="option"
+                            aria-selected={isSelected}
+                            onClick={() => handleCraftsmanChange(c.id)}
+                            className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-[#9A5B25]/12 text-[#7B4417] dark:bg-[#B46D30]/20 dark:text-[#E5B88A]'
+                                : 'hover:bg-white text-stone-800 dark:text-stone-200 dark:hover:bg-[#252320]'
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <span className="font-semibold">{c.name}</span>
+                              <span className="text-stone-500 dark:text-stone-400">
+                                {' '}
+                                · {c.specialty || 'Carpenter'}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0 text-[11px] font-mono tabular-nums text-stone-500 dark:text-stone-400">
+                              <span>
+                                {worksCount} {worksCount === 1 ? 'work' : 'works'}
+                              </span>
+                              {isSelected && (
+                                <Check
+                                  className="h-3.5 w-3.5 text-[#9A5B25] dark:text-[#D48B4B]"
+                                  aria-hidden="true"
+                                />
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -1108,7 +1474,7 @@ export const MaterialLogFormModal: React.FC<MaterialLogFormModalProps> = ({
                   className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#9A5B25] hover:underline dark:text-[#D48B4B] cursor-pointer"
                 >
                   <Plus className="h-3 w-3" />
-                  <span>{creatingQuickProject ? 'Cancel Quick Work' : 'New Work for Craftsman'}</span>
+                  <span>{creatingQuickProject ? 'Cancel Quick Work' : '+ New Work for Craftsman'}</span>
                 </button>
               )}
             </div>
@@ -1124,21 +1490,21 @@ export const MaterialLogFormModal: React.FC<MaterialLogFormModalProps> = ({
                     value={quickProjectTitle}
                     onChange={(e) => setQuickProjectTitle(e.target.value)}
                     placeholder="Work Title (e.g. Oak Wardrobe)"
-                    className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                    className="h-9 rounded-lg border border-stone-300 bg-white px-2.5 text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
                   />
                   <input
                     type="text"
                     value={quickProjectClient}
                     onChange={(e) => setQuickProjectClient(e.target.value)}
                     placeholder="Client / Room (optional)"
-                    className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                    className="h-9 rounded-lg border border-stone-300 bg-white px-2.5 text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
                   />
                 </div>
                 <div className="flex justify-end">
                   <button
                     type="button"
                     onClick={handleCreateQuickProject}
-                    className="rounded-md bg-[#9A5B25] px-3 py-1 text-xs font-medium text-white hover:bg-[#824B1D] cursor-pointer"
+                    className="rounded-md bg-[#9A5B25] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#824B1D] cursor-pointer"
                   >
                     Create &amp; Select Work
                   </button>
@@ -1158,7 +1524,7 @@ export const MaterialLogFormModal: React.FC<MaterialLogFormModalProps> = ({
                   searchPlaceholder="Search job code or title..."
                   emptyText={
                     craftsmanId
-                      ? 'No works assigned to this craftsman yet — click "New Work for Craftsman" above.'
+                      ? 'No works assigned to this craftsman yet — click "+ New Work for Craftsman" above.'
                       : 'Select a craftsman first.'
                   }
                   disabled={!craftsmanId}
@@ -1168,31 +1534,241 @@ export const MaterialLogFormModal: React.FC<MaterialLogFormModalProps> = ({
             )}
           </div>
 
-          {/* Material Selection */}
+          {/* Listed Materials & Delivery Sheets (Jaal / Mattress Sheets) with inline New Material option */}
           <div>
-            <label
-              htmlFor="log-material"
-              className="block text-xs font-medium text-stone-700 dark:text-stone-300"
-            >
-              Raw Material Taken <span className="text-red-600">*</span>
-            </label>
-            <div className="mt-1.5">
-              <SearchableSelect
-                id="log-material"
-                value={materialId}
-                options={materialOptions}
-                placeholder="Select raw material..."
-                searchPlaceholder="Search material name, code, brand..."
-                emptyText="No materials found in inventory."
-                disabled={Boolean(editingLog?.linkedTransactionId)}
-                onChange={handleMaterialChange}
-              />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="block text-xs font-medium text-stone-700 dark:text-stone-300">
+                Raw Material / Delivery Sheet Taken ({activeMaterials.length} listed){' '}
+                <span className="text-red-600">*</span>
+              </label>
+              {!editingLog?.linkedTransactionId && (
+                <button
+                  type="button"
+                  onClick={() => setCreatingQuickMaterial((v) => !v)}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#9A5B25] hover:underline dark:text-[#D48B4B] cursor-pointer"
+                >
+                  <Plus className="h-3 w-3" />
+                  <span>{creatingQuickMaterial ? 'Cancel New Material' : '+ New Material'}</span>
+                </button>
+              )}
             </div>
-            {editingLog?.linkedTransactionId && (
-              <p className="mt-1 text-[11px] text-stone-500 dark:text-stone-400">
-                Material cannot be changed while linked to an inventory usage transaction. Delete and
-                re-log if you need a different material.
-              </p>
+
+            {creatingQuickMaterial ? (
+              <div className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50/50 p-3.5 dark:border-amber-900/50 dark:bg-amber-950/20 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-semibold text-stone-800 dark:text-stone-200">
+                      Add New Material or Delivery Sheet
+                    </div>
+                    <p className="text-[11px] text-stone-600 dark:text-stone-400">
+                      Note: &ldquo;Jaal&rdquo; and &ldquo;Mattress Sheets&rdquo; are the same sheet
+                      category used with product delivery.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={applyDeliverySheetPreset}
+                    className="rounded-md border border-[#9A5B25]/40 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#9A5B25] hover:bg-[#9A5B25]/10 dark:bg-[#252320] dark:text-[#D48B4B] cursor-pointer"
+                  >
+                    Preset: Jaal / Mattress Sheet
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <input
+                    type="text"
+                    value={quickMaterialName}
+                    onChange={(e) => setQuickMaterialName(e.target.value)}
+                    placeholder="Material Name * (e.g. Jaal / Mattress Sheet, 18mm Plywood)"
+                    className="h-9 rounded-lg border border-stone-300 bg-white px-2.5 text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                  />
+                  <select
+                    aria-label="New material category"
+                    value={quickMaterialCategoryId}
+                    onChange={(e) => setQuickMaterialCategoryId(e.target.value)}
+                    className="h-9 rounded-lg border border-stone-300 bg-white px-2.5 text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                  >
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  <select
+                    aria-label="New material unit"
+                    value={quickMaterialUnitId}
+                    onChange={(e) => setQuickMaterialUnitId(e.target.value)}
+                    className="h-9 rounded-lg border border-stone-300 bg-white px-2.5 text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                  >
+                    {units.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.code} — {u.name}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={quickMaterialStock}
+                    onChange={(e) => setQuickMaterialStock(e.target.value)}
+                    placeholder="Opening Stock (e.g. 10)"
+                    className="h-9 rounded-lg border border-stone-300 bg-white px-2.5 font-mono text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={quickMaterialCost}
+                    onChange={(e) => setQuickMaterialCost(e.target.value)}
+                    placeholder={`Unit Cost (${workshopSettings.general.currencyCode})`}
+                    className="h-9 rounded-lg border border-stone-300 bg-white px-2.5 font-mono text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                  />
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={handleCreateQuickMaterial}
+                    className="rounded-md bg-[#9A5B25] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#824B1D] cursor-pointer"
+                  >
+                    Add &amp; Select Material
+                  </button>
+                </div>
+              </div>
+            ) : editingLog?.linkedTransactionId ? (
+              <div className="mt-1.5 rounded-lg border border-stone-200 bg-stone-50 px-3 py-2.5 text-xs dark:border-stone-700 dark:bg-[#171614]">
+                <div className="font-semibold text-stone-900 dark:text-stone-100">
+                  {selectedMaterial?.materialName ?? editingLog.materialNameSnapshot ?? editingLog.materialId}
+                </div>
+                <p className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">
+                  Material cannot be changed while linked to an inventory usage transaction. Delete
+                  and re-log if you need a different material.
+                </p>
+              </div>
+            ) : (
+              <div className="mt-1.5 rounded-lg border border-stone-200 bg-stone-50/70 dark:border-stone-700 dark:bg-[#171614]">
+                {/* Scope & Search Controls */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 p-2 dark:border-stone-800">
+                  <div className="flex flex-wrap items-center gap-1">
+                    {(
+                      [
+                        { id: 'all', label: `All (${materialCountsByScope.all})` },
+                        {
+                          id: 'carpentry',
+                          label: `Carpentry (${materialCountsByScope.carpentry})`,
+                        },
+                        {
+                          id: 'delivery_sheets',
+                          label: `Delivery Sheets · Jaal / Mattress (${materialCountsByScope.delivery})`,
+                        },
+                      ] as Array<{ id: MaterialPickerScope; label: string }>
+                    ).map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setMaterialScope(tab.id)}
+                        className={`rounded-md border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                          materialScope === tab.id
+                            ? 'border-[#9A5B25] bg-[#9A5B25] text-white'
+                            : 'border-stone-200 bg-white text-stone-600 hover:bg-stone-100 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-300'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="relative min-w-[200px] flex-1">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />
+                    <input
+                      type="text"
+                      value={materialFilterText}
+                      onChange={(e) => setMaterialFilterText(e.target.value)}
+                      placeholder="Search material, Jaal, Mattress sheets, code..."
+                      className="h-8 w-full rounded-md border border-stone-200 bg-white pl-8 pr-2.5 text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                    />
+                  </div>
+                </div>
+
+                {/* Visible Listed Material Names */}
+                {listedMaterials.length === 0 ? (
+                  <div className="px-3 py-4 text-center text-xs text-stone-500 dark:text-stone-400 space-y-2">
+                    <div>
+                      {materialScope === 'delivery_sheets'
+                        ? 'No Delivery Sheets (Jaal / Mattress Sheets) found in inventory yet.'
+                        : 'No matching materials found.'}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCreatingQuickMaterial(true);
+                        if (materialScope === 'delivery_sheets') {
+                          applyDeliverySheetPreset();
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md bg-[#9A5B25] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#824B1D] cursor-pointer"
+                    >
+                      <Plus className="h-3 w-3" />
+                      <span>
+                        {materialScope === 'delivery_sheets'
+                          ? 'Add Jaal / Mattress Sheet Now'
+                          : 'Add New Material'}
+                      </span>
+                    </button>
+                  </div>
+                ) : (
+                  <div
+                    role="listbox"
+                    aria-label="Listed Raw Materials and Delivery Sheets"
+                    className="max-h-44 overflow-y-auto divide-y divide-stone-200/70 dark:divide-stone-800"
+                  >
+                    {listedMaterials.map((m) => {
+                      const cat = categoryMap.get(m.categoryId) ?? null;
+                      const u = unitMap.get(m.unitId);
+                      const isSelected = m.id === materialId;
+                      const aliasSub = getMaterialAliasSubtitle(m, cat);
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          role="option"
+                          aria-selected={isSelected}
+                          onClick={() => handleMaterialChange(m.id)}
+                          className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
+                            isSelected
+                              ? 'bg-[#9A5B25]/12 text-[#7B4417] dark:bg-[#B46D30]/20 dark:text-[#E5B88A]'
+                              : 'hover:bg-white text-stone-800 dark:text-stone-200 dark:hover:bg-[#252320]'
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate font-semibold">{m.materialName}</div>
+                            <div className="truncate text-[11px] text-stone-500 dark:text-stone-400">
+                              <span className="font-mono">{m.materialCode}</span>
+                              {cat ? ` · ${cat.name}` : ''}
+                              {aliasSub ? ` · ${aliasSub}` : ''}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0 font-mono text-[11px] tabular-nums text-stone-600 dark:text-stone-300">
+                            <span>
+                              {formatNumber(m.currentStock)} {u?.code ?? ''}
+                            </span>
+                            {isSelected && (
+                              <Check
+                                className="h-3.5 w-3.5 text-[#9A5B25] dark:text-[#D48B4B]"
+                                aria-hidden="true"
+                              />
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             )}
           </div>
 
@@ -1214,7 +1790,7 @@ export const MaterialLogFormModal: React.FC<MaterialLogFormModalProps> = ({
                 required
                 value={quantity}
                 onChange={(e) => setQuantity(e.target.value)}
-                className="mt-1.5 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-stone-900 focus:border-[#9A5B25] focus:outline-none focus:ring-2 focus:ring-[#9A5B25]/20 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                className="mt-1.5 h-9 w-full rounded-lg border border-stone-300 bg-white px-3 font-mono text-sm tabular-nums text-stone-900 focus:border-[#9A5B25] focus:outline-none focus:ring-2 focus:ring-[#9A5B25]/20 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
               />
             </div>
 
@@ -1232,7 +1808,7 @@ export const MaterialLogFormModal: React.FC<MaterialLogFormModalProps> = ({
                 step="any"
                 value={returnedQuantity}
                 onChange={(e) => setReturnedQuantity(e.target.value)}
-                className="mt-1.5 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-stone-900 focus:border-[#9A5B25] focus:outline-none focus:ring-2 focus:ring-[#9A5B25]/20 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                className="mt-1.5 h-9 w-full rounded-lg border border-stone-300 bg-white px-3 font-mono text-sm tabular-nums text-stone-900 focus:border-[#9A5B25] focus:outline-none focus:ring-2 focus:ring-[#9A5B25]/20 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
               />
             </div>
 
@@ -1250,7 +1826,7 @@ export const MaterialLogFormModal: React.FC<MaterialLogFormModalProps> = ({
                 step="any"
                 value={unitCost}
                 onChange={(e) => setUnitCost(e.target.value)}
-                className="mt-1.5 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-stone-900 focus:border-[#9A5B25] focus:outline-none focus:ring-2 focus:ring-[#9A5B25]/20 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                className="mt-1.5 h-9 w-full rounded-lg border border-stone-300 bg-white px-3 font-mono text-sm tabular-nums text-stone-900 focus:border-[#9A5B25] focus:outline-none focus:ring-2 focus:ring-[#9A5B25]/20 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
               />
             </div>
           </div>
@@ -1259,7 +1835,11 @@ export const MaterialLogFormModal: React.FC<MaterialLogFormModalProps> = ({
           {selectedMaterial && (
             <div className="grid grid-cols-2 gap-3 rounded-lg border border-stone-200 bg-stone-50 p-3 text-xs sm:grid-cols-4 dark:border-stone-800 dark:bg-[#161513]">
               <div>
-                <div className="text-[11px] text-stone-500 dark:text-stone-400">Net Consumed</div>
+                <div className="text-[11px] text-stone-500 dark:text-stone-400">
+                  {isDeliverySheetMaterial(selectedMaterial, selectedMaterialCategory)
+                    ? 'Delivery Sheet (Net)'
+                    : 'Net Consumed'}
+                </div>
                 <div className="mt-0.5 font-mono font-semibold tabular-nums text-stone-900 dark:text-stone-100">
                   {formatNumber(netQty)} {selectedUnit?.code ?? ''}
                 </div>
@@ -1322,15 +1902,15 @@ export const MaterialLogFormModal: React.FC<MaterialLogFormModalProps> = ({
               htmlFor="log-notes"
               className="block text-xs font-medium text-stone-700 dark:text-stone-300"
             >
-              Notes / Cut Size / Remarks
+              Notes / Cut Size / Delivery Remarks
             </label>
             <input
               id="log-notes"
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g. Left side panels cut to 2200mm x 600mm"
-              className="mt-1.5 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 focus:border-[#9A5B25] focus:outline-none focus:ring-2 focus:ring-[#9A5B25]/20 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+              placeholder="e.g. Delivery wrapping Jaal / Mattress sheets or side panels cut size"
+              className="mt-1.5 h-9 w-full rounded-lg border border-stone-300 bg-white px-3 text-sm text-stone-900 focus:border-[#9A5B25] focus:outline-none focus:ring-2 focus:ring-[#9A5B25]/20 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
             />
           </div>
 
@@ -1367,6 +1947,7 @@ interface CraftsmanDetailModalProps {
   onAddProject: (craftsmanId: string) => void;
   onEditProject: (p: CraftsmanProject) => void;
   onLogMaterial: (craftsmanId: string, projectId?: string) => void;
+  onAddMaterial?: () => void;
   onEditLog: (log: CraftsmanMaterialLog) => void;
   onDeleteLog: (log: CraftsmanMaterialLog) => void;
   onExportCsv: (craftsman: Craftsman) => void;
@@ -1380,14 +1961,17 @@ export const CraftsmanDetailModal: React.FC<CraftsmanDetailModalProps> = ({
   onAddProject,
   onEditProject,
   onLogMaterial,
+  onAddMaterial,
   onEditLog,
   onDeleteLog,
   onExportCsv,
   onPrintCraftsman,
 }) => {
-  const { craftsmanProjects, craftsmanMaterialLogs, materials, units } = useInventory();
+  const { craftsmanProjects, craftsmanMaterialLogs, materials, categories, units } = useInventory();
   const { workshopSettings } = useSettings();
   const [selectedProjectFilter, setSelectedProjectFilter] = useState<string>('all');
+
+  const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
 
   useEffect(() => {
     setSelectedProjectFilter('all');
@@ -1515,6 +2099,16 @@ export const CraftsmanDetailModal: React.FC<CraftsmanDetailModalProps> = ({
               <Pencil className="h-3.5 w-3.5" />
               <span>Edit</span>
             </button>
+            {onAddMaterial && (
+              <button
+                type="button"
+                onClick={onAddMaterial}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>New Material</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onLogMaterial(craftsman.id)}
@@ -1727,6 +2321,12 @@ export const CraftsmanDetailModal: React.FC<CraftsmanDetailModalProps> = ({
                       <div className="divide-y divide-stone-100 dark:divide-stone-800">
                         {dayLogs.map((log) => {
                           const mat = materialMap.get(log.materialId);
+                          const cat = mat ? categoryMap.get(mat.categoryId) ?? null : null;
+                          const aliasSub = getMaterialAliasSubtitle(
+                            mat,
+                            cat,
+                            log.materialNameSnapshot
+                          );
                           const unit = mat ? unitMap.get(mat.unitId) : null;
                           const unitCode = unit?.code ?? log.unitCodeSnapshot ?? '';
                           const proj = projectMap.get(log.projectId);
@@ -1751,9 +2351,9 @@ export const CraftsmanDetailModal: React.FC<CraftsmanDetailModalProps> = ({
                                     </span>
                                   )}
                                 </div>
-                                {log.notes && (
+                                {(aliasSub || log.notes) && (
                                   <div className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">
-                                    {log.notes}
+                                    {[aliasSub, log.notes].filter(Boolean).join(' · ')}
                                   </div>
                                 )}
                               </div>
@@ -1817,6 +2417,7 @@ interface ProjectDetailModalProps {
   onClose: () => void;
   onEditProject: (p: CraftsmanProject) => void;
   onLogMaterial: (craftsmanId: string, projectId: string) => void;
+  onAddMaterial?: () => void;
   onEditLog: (log: CraftsmanMaterialLog) => void;
   onDeleteLog: (log: CraftsmanMaterialLog) => void;
   onPrintProject: (project: CraftsmanProject) => void;
@@ -1827,11 +2428,12 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
   onClose,
   onEditProject,
   onLogMaterial,
+  onAddMaterial,
   onEditLog,
   onDeleteLog,
   onPrintProject,
 }) => {
-  const { craftsmen, craftsmanMaterialLogs, materials, units } = useInventory();
+  const { craftsmen, craftsmanMaterialLogs, materials, categories, units } = useInventory();
   const { workshopSettings } = useSettings();
 
   useEffect(() => {
@@ -1844,6 +2446,7 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
   }, [project, onClose]);
 
   const materialMap = useMemo(() => new Map(materials.map((m) => [m.id, m])), [materials]);
+  const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const unitMap = useMemo(() => new Map(units.map((u) => [u.id, u])), [units]);
   const craftsman = useMemo(
     () => (project ? craftsmen.find((c) => c.id === project.craftsmanId) ?? null : null),
@@ -1912,6 +2515,16 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
               <Pencil className="h-3.5 w-3.5" />
               <span>Edit</span>
             </button>
+            {onAddMaterial && (
+              <button
+                type="button"
+                onClick={onAddMaterial}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
+              >
+                <Package className="h-3.5 w-3.5" />
+                <span>New Material</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onLogMaterial(project.craftsmanId, project.id)}
@@ -2002,6 +2615,8 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                   <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
                     {logs.map((log) => {
                       const mat = materialMap.get(log.materialId);
+                      const cat = mat ? categoryMap.get(mat.categoryId) ?? null : null;
+                      const aliasSub = getMaterialAliasSubtitle(mat, cat, log.materialNameSnapshot);
                       const unit = mat ? unitMap.get(mat.unitId) : null;
                       const unitCode = unit?.code ?? log.unitCodeSnapshot ?? '';
                       const netQty = Math.max(0, log.quantity - (log.returnedQuantity || 0));
@@ -2015,9 +2630,9 @@ export const ProjectDetailModal: React.FC<ProjectDetailModalProps> = ({
                             <div className="font-medium text-stone-900 dark:text-stone-100">
                               {mat?.materialName ?? log.materialNameSnapshot ?? log.materialId}
                             </div>
-                            {log.notes && (
+                            {(aliasSub || log.notes) && (
                               <div className="text-[11px] text-stone-500 dark:text-stone-400">
-                                {log.notes}
+                                {[aliasSub, log.notes].filter(Boolean).join(' · ')}
                               </div>
                             )}
                           </td>

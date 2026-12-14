@@ -28,6 +28,7 @@ import {
 import {
   computeDashboardReportData,
   createDefaultFilterState,
+  formatIsoDateLocal,
 } from '../../services/reportAnalytics';
 import {
   formatCurrency,
@@ -79,7 +80,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   void workshopSettings.general;
 
   const [reportFilter, setReportFilter] = useState<ReportFilterState>(() =>
-    createDefaultFilterState('this_month')
+    createDefaultFilterState('today')
   );
 
   const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
@@ -400,12 +401,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <select
               aria-label="Dashboard report date range"
               value={reportFilter.datePreset}
-              onChange={(e) =>
+              onChange={(e) => {
+                const nextPreset = e.target.value as ExportDatePreset;
+                const todayStr = formatIsoDateLocal(new Date());
                 setReportFilter({
                   ...reportFilter,
-                  datePreset: e.target.value as ExportDatePreset,
-                })
-              }
+                  datePreset: nextPreset,
+                  startDate: nextPreset === 'custom' ? reportFilter.startDate || todayStr : reportFilter.startDate,
+                  endDate: nextPreset === 'custom' ? reportFilter.endDate || todayStr : reportFilter.endDate,
+                });
+              }}
               className="bg-transparent py-1 text-xs font-medium text-stone-800 focus:outline-none dark:text-stone-100 cursor-pointer"
             >
               {DATE_PRESET_OPTIONS.map((opt) => (

@@ -40,7 +40,7 @@ export const PurchaseManagementView: React.FC = () => {
   const { workshopSettings, workshopBranding, allocateDocumentNumber } = useSettings();
   const { openPdfPreview, printReport } = useReportExport();
 
-  const [filters, setFilters] = useState<ReportFilterState>(() => createDefaultFilterState('all'));
+  const [filters, setFilters] = useState<ReportFilterState>(() => createDefaultFilterState('today'));
   const [modalOpen, setModalOpen] = useState(false);
   const [editingOrder, setEditingOrder] = useState<PurchaseOrder | null>(null);
   const [detailOrder, setDetailOrder] = useState<PurchaseOrder | null>(null);
@@ -324,9 +324,13 @@ export const PurchaseManagementView: React.FC = () => {
       ) : filteredOrders.length === 0 ? (
         <EmptyState
           icon={Search}
-          title="No purchase orders match your filters"
+          title={
+            filters.datePreset === 'today'
+              ? 'No purchase orders for today'
+              : 'No purchase orders match your filters'
+          }
           description="Try widening your date preset, supplier, material, or status filter."
-          actionLabel="Reset Filters"
+          actionLabel={filters.datePreset === 'today' ? 'Show All Dates' : 'Reset Filters'}
           onAction={() => setFilters(createDefaultFilterState('all'))}
         />
       ) : (

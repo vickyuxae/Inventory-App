@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -112,7 +112,11 @@ export const StockOperationView: React.FC<StockOperationViewProps> = ({
   const { openPdfPreview, printReport } = useReportExport();
 
   const [modalOpen, setModalOpen] = useState(false);
-  const [filters, setFilters] = useState<ReportFilterState>(() => createDefaultFilterState('all'));
+  const [filters, setFilters] = useState<ReportFilterState>(() => createDefaultFilterState('today'));
+
+  useEffect(() => {
+    setFilters(createDefaultFilterState('today'));
+  }, [mode]);
 
   const config = MODE_CONFIG[mode];
   const HeaderIcon = config.icon;
@@ -643,9 +647,13 @@ export const StockOperationView: React.FC<StockOperationViewProps> = ({
       ) : filteredTransactions.length === 0 ? (
         <EmptyState
           icon={Search}
-          title="No entries match your filters"
+          title={
+            filters.datePreset === 'today'
+              ? `No ${config.title.toLowerCase()} entries for today`
+              : 'No entries match your filters'
+          }
           description="Clear or widen the date range, material, or search filter to view recorded entries."
-          actionLabel="Reset Filters"
+          actionLabel={filters.datePreset === 'today' ? 'Show All Dates' : 'Reset Filters'}
           onAction={() => setFilters(createDefaultFilterState('all'))}
         />
       ) : (
