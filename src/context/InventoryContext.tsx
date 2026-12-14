@@ -284,9 +284,29 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     inventoryStorage.getAutoSyncPrefs()
   );
   const autoSyncEnabled = autoSyncPrefs.mode !== 'manual';
-  const [pendingQueue, setPendingQueue] = useState<PendingSyncOperation[]>(() =>
-    inventoryStorage.getPendingQueue()
-  );
+  const [pendingQueue, setPendingQueue] = useState<PendingSyncOperation[]>(() => {
+    const raw = inventoryStorage.getPendingQueue();
+    let changed = false;
+    const cleaned: PendingSyncOperation[] = raw.map((op) => {
+      if (op.status === 'conflict' && op.payload.kind === 'upsert_material') {
+        changed = true;
+        return {
+          ...op,
+          status: 'pending',
+          conflictReason: undefined,
+          payload: {
+            kind: 'upsert_material',
+            material: op.payload.material,
+          },
+        };
+      }
+      return op;
+    });
+    if (changed) {
+      inventoryStorage.savePendingQueue(cleaned);
+    }
+    return cleaned;
+  });
   const [lastSyncAt, setLastSyncAt] = useState<string | null>(() =>
     inventoryStorage.getLastSyncAt()
   );
@@ -513,10 +533,33 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         needsReflushRef.current = true;
         return true;
       }
-      const userOps = pendingQueueRef.current.filter(
-        (op) => (op.ownerId === uid || op.ownerId === 'local') && op.status === 'pending'
-      );
-      if (userOps.length === 0) return true;
+      const userOps = pendingQueueRef.current
+        .filter(
+          (op) =>
+            (op.ownerId === uid || op.ownerId === 'local') &&
+            (op.status === 'pending' ||
+              (op.status === 'conflict' && op.payload.kind === 'upsert_material'))
+        )
+        .map((op) =>
+          op.status === 'conflict' && op.payload.kind === 'upsert_material'
+            ? {
+                ...op,
+                status: 'pending' as const,
+                conflictReason: undefined,
+                payload: { kind: 'upsert_material' as const, material: op.payload.material },
+              }
+            : op
+        );
+      if (userOps.length === 0) {
+        const hasRemainingConflicts = pendingQueueRef.current.some(
+          (op) => (op.ownerId === uid || op.ownerId === 'local') && op.status === 'conflict'
+        );
+        if (!hasRemainingConflicts) {
+          setBackgroundSyncError(null);
+          setSyncError(null);
+        }
+        return true;
+      }
 
       flushingRef.current = true;
       if (silent) {
@@ -1151,38 +1194,9 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       materialsRef.current = next;
       inventoryStorage.saveMaterials(next);
 
-      let offlineBaseUpdatedAt: string | undefined;
-      if (!isOnlineRef.current) {
-        const relatedOps = pendingQueueRef.current.filter((op) => {
-          if (op.payload.kind === 'upsert_material') return op.payload.material.id === id;
-          if (op.payload.kind === 'archive_material' || op.payload.kind === 'delete_material') {
-            return op.payload.materialId === id;
-          }
-          if (op.payload.kind === 'record_transaction') {
-            return op.payload.transaction.materialId === id;
-          }
-          if (op.payload.kind === 'reverse_transaction') return op.payload.materialId === id;
-          return false;
-        });
-        const existingPendingUpsert = relatedOps.find(
-          (op) => op.status === 'pending' && op.payload.kind === 'upsert_material'
-        );
-        const hasBlockingOrConflictOp = relatedOps.some(
-          (op) => op.status === 'conflict' || op.payload.kind !== 'upsert_material'
-        );
-        if (!hasBlockingOrConflictOp) {
-          if (existingPendingUpsert && existingPendingUpsert.payload.kind === 'upsert_material') {
-            offlineBaseUpdatedAt = existingPendingUpsert.payload.baseUpdatedAt;
-          } else if (relatedOps.length === 0) {
-            offlineBaseUpdatedAt = existing.updatedAt;
-          }
-        }
-      }
-
       enqueueSyncOperation({
         kind: 'upsert_material',
         material: updated,
-        ...(offlineBaseUpdatedAt ? { baseUpdatedAt: offlineBaseUpdatedAt } : {}),
       });
 
       const unitCode = unitsRef.current.find((unit) => unit.id === updated.unitId)?.code ?? 'Units';

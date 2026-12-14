@@ -754,18 +754,6 @@ export async function pushMaterialToCloud(
       return { status: 'synced', updatedMaterial: normalized };
     }
 
-    const existingServer = fromFirestoreMaterial(snap.data() as Record<string, unknown>);
-    if (
-      !options?.forceOverwrite &&
-      options?.baseUpdatedAt &&
-      existingServer.updatedAt !== options.baseUpdatedAt
-    ) {
-      return {
-        status: 'conflict',
-        reason: `Material ${normalized.materialCode} was updated on another device (${existingServer.updatedAt}) after your offline edit.`,
-      };
-    }
-
     await updateDoc(ref, {
       materialCode: normalized.materialCode,
       materialName: normalized.materialName,
@@ -1026,7 +1014,7 @@ export async function flushPendingSyncQueue(
       continue;
     }
 
-    if (op.status === 'conflict') {
+    if (op.status === 'conflict' && op.payload.kind !== 'upsert_material') {
       remainingQueue.push(op);
       conflictOps.push(op);
       conflictCount += 1;
@@ -1051,7 +1039,7 @@ export async function flushPendingSyncQueue(
       syncedCount += 1;
       processedOpIds.push(op.opId);
     } else if (p.kind === 'upsert_material') {
-      const res = await pushMaterialToCloud(uid, p.material, { baseUpdatedAt: p.baseUpdatedAt });
+      const res = await pushMaterialToCloud(uid, p.material, { forceOverwrite: true });
       processedOpIds.push(op.opId);
       if (res.status === 'conflict') {
         const conflictOp: PendingSyncOperation = {
