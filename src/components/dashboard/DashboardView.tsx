@@ -395,8 +395,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div className="inline-flex items-center gap-1.5">
-            <Calendar className="h-3.5 w-3.5 text-stone-400" aria-hidden="true" />
+          <div className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-2.5 dark:border-stone-700 dark:bg-[#252320]">
+            <Calendar className="h-3.5 w-3.5 text-stone-400 shrink-0" aria-hidden="true" />
             <select
               aria-label="Dashboard report date range"
               value={reportFilter.datePreset}
@@ -406,37 +406,37 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   datePreset: e.target.value as ExportDatePreset,
                 })
               }
-              className="rounded-lg border border-stone-300 bg-white px-2.5 py-2 text-xs font-medium text-stone-800 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+              className="bg-transparent py-1 text-xs font-medium text-stone-800 focus:outline-none dark:text-stone-100 cursor-pointer"
             >
               {DATE_PRESET_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
+                <option key={opt.value} value={opt.value} className="bg-white dark:bg-[#252320]">
                   {opt.label}
                 </option>
               ))}
             </select>
-            {reportFilter.datePreset === 'custom' && (
-              <>
-                <input
-                  type="date"
-                  aria-label="Dashboard report start date"
-                  value={reportFilter.startDate}
-                  onChange={(e) =>
-                    setReportFilter({ ...reportFilter, startDate: e.target.value })
-                  }
-                  className="rounded-lg border border-stone-300 bg-white px-2 py-1.5 font-mono text-xs dark:border-stone-700 dark:bg-[#252320]"
-                />
-                <input
-                  type="date"
-                  aria-label="Dashboard report end date"
-                  value={reportFilter.endDate}
-                  onChange={(e) =>
-                    setReportFilter({ ...reportFilter, endDate: e.target.value })
-                  }
-                  className="rounded-lg border border-stone-300 bg-white px-2 py-1.5 font-mono text-xs dark:border-stone-700 dark:bg-[#252320]"
-                />
-              </>
-            )}
           </div>
+          {reportFilter.datePreset === 'custom' && (
+            <div className="inline-flex items-center gap-1.5">
+              <input
+                type="date"
+                aria-label="Dashboard report start date"
+                value={reportFilter.startDate}
+                onChange={(e) =>
+                  setReportFilter({ ...reportFilter, startDate: e.target.value })
+                }
+                className="h-9 rounded-lg border border-stone-200 bg-white px-2.5 font-mono text-xs text-stone-800 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+              />
+              <input
+                type="date"
+                aria-label="Dashboard report end date"
+                value={reportFilter.endDate}
+                onChange={(e) =>
+                  setReportFilter({ ...reportFilter, endDate: e.target.value })
+                }
+                className="h-9 rounded-lg border border-stone-200 bg-white px-2.5 font-mono text-xs text-stone-800 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+              />
+            </div>
+          )}
 
           <ExportMenu
             label="Export"
@@ -491,7 +491,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <button
             type="button"
             onClick={onOpenAddMaterial}
-            className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg bg-[#9A5B25] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#824B1D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#9A5B25] px-4 text-xs font-semibold text-white hover:bg-[#824B1D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Add Material</span>
@@ -508,19 +508,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               key={card.label}
               type="button"
               onClick={card.onClick}
-              className="group flex flex-col justify-between rounded-xl border border-stone-200 bg-white p-4 text-left transition-colors hover:border-stone-300 hover:bg-stone-50/70 dark:border-stone-800 dark:bg-[#1C1B19] dark:hover:border-stone-700 dark:hover:bg-[#23211E] cursor-pointer"
+              className="group flex flex-col justify-between rounded-xl border border-stone-200 bg-white p-4 text-left transition-colors hover:border-[#9A5B25]/45 hover:bg-stone-50/70 dark:border-stone-800 dark:bg-[#1C1B19] dark:hover:border-[#D48B4B]/45 dark:hover:bg-[#23211E] cursor-pointer"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-stone-500 dark:text-stone-400">{card.label}</span>
+                <span className="text-[11px] font-medium uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                  {card.label}
+                </span>
                 <Icon className={`h-4 w-4 shrink-0 ${card.accentClass}`} aria-hidden="true" />
               </div>
               <div className="mt-3">
-                <div className="font-mono text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 tabular-nums">
+                <div className="font-mono text-xl font-bold tracking-tight text-stone-900 dark:text-stone-100 tabular-nums">
                   {card.value}
                 </div>
-                <div className="mt-1 flex items-center justify-between text-xs text-stone-500 dark:text-stone-400">
+                <div className="mt-1 flex items-center justify-between text-[11px] text-stone-500 dark:text-stone-400">
                   <span>{card.subtext}</span>
-                  <ArrowRight className="h-3 w-3 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden="true" />
+                  <ArrowRight className="h-3 w-3 opacity-0 transition-opacity group-hover:opacity-100 text-[#9A5B25] dark:text-[#D48B4B]" aria-hidden="true" />
                 </div>
               </div>
             </button>
@@ -533,10 +535,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         {/* Left Column: Low Stock Alerts & Recently Added Materials */}
         <div className="space-y-6 lg:col-span-7">
           {/* Low Stock Alerts */}
-          <section className="rounded-xl border border-stone-200 bg-white dark:border-stone-800 dark:bg-[#1C1B19]">
-            <div className="flex items-center justify-between border-b border-stone-200 px-5 py-4 dark:border-stone-800">
+          <section className="overflow-hidden rounded-xl border border-stone-200 bg-white dark:border-stone-800 dark:bg-[#1C1B19]">
+            <div className="flex items-center justify-between border-b border-stone-200 bg-stone-50/60 px-5 py-3.5 dark:border-stone-800 dark:bg-[#171614]">
               <div>
-                <h2 className="text-base font-semibold text-stone-900 dark:text-stone-100">Low Stock Alerts</h2>
+                <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">Low Stock Alerts</h2>
                 <p className="text-xs text-stone-500 dark:text-stone-400">
                   Active materials at or below their minimum stock threshold
                 </p>
@@ -606,10 +608,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </section>
 
           {/* Recently Added Materials */}
-          <section className="rounded-xl border border-stone-200 bg-white dark:border-stone-800 dark:bg-[#1C1B19]">
-            <div className="flex items-center justify-between border-b border-stone-200 px-5 py-4 dark:border-stone-800">
+          <section className="overflow-hidden rounded-xl border border-stone-200 bg-white dark:border-stone-800 dark:bg-[#1C1B19]">
+            <div className="flex items-center justify-between border-b border-stone-200 bg-stone-50/60 px-5 py-3.5 dark:border-stone-800 dark:bg-[#171614]">
               <div>
-                <h2 className="text-base font-semibold text-stone-900 dark:text-stone-100">
+                <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
                   Recently Added Materials
                 </h2>
                 <p className="text-xs text-stone-500 dark:text-stone-400">Latest catalog entries in the workshop</p>
@@ -637,7 +639,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-left text-sm">
                   <thead>
-                    <tr className="border-b border-stone-200 text-xs font-medium text-stone-500 dark:border-stone-800 dark:text-stone-400">
+                    <tr className="border-b border-stone-200 text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:border-stone-800 dark:text-stone-400">
                       <th className="px-5 py-3">Material</th>
                       <th className="px-4 py-3">Category</th>
                       <th className="px-4 py-3 text-right">Stock</th>
@@ -682,10 +684,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         {/* Right Column: Material Categories & Recent Activities */}
         <div className="space-y-6 lg:col-span-5">
           {/* Material Categories */}
-          <section className="rounded-xl border border-stone-200 bg-white dark:border-stone-800 dark:bg-[#1C1B19]">
-            <div className="flex items-center justify-between border-b border-stone-200 px-5 py-4 dark:border-stone-800">
+          <section className="overflow-hidden rounded-xl border border-stone-200 bg-white dark:border-stone-800 dark:bg-[#1C1B19]">
+            <div className="flex items-center justify-between border-b border-stone-200 bg-stone-50/60 px-5 py-3.5 dark:border-stone-800 dark:bg-[#171614]">
               <div>
-                <h2 className="text-base font-semibold text-stone-900 dark:text-stone-100">Material Categories</h2>
+                <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">Material Categories</h2>
                 <p className="text-xs text-stone-500 dark:text-stone-400">Stock value and item counts by group</p>
               </div>
               <button
@@ -737,9 +739,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </section>
 
           {/* Recent Activities */}
-          <section className="rounded-xl border border-stone-200 bg-white dark:border-stone-800 dark:bg-[#1C1B19]">
-            <div className="border-b border-stone-200 px-5 py-4 dark:border-stone-800">
-              <h2 className="text-base font-semibold text-stone-900 dark:text-stone-100">Recent Activities</h2>
+          <section className="overflow-hidden rounded-xl border border-stone-200 bg-white dark:border-stone-800 dark:bg-[#1C1B19]">
+            <div className="border-b border-stone-200 bg-stone-50/60 px-5 py-3.5 dark:border-stone-800 dark:bg-[#171614]">
+              <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">Recent Activities</h2>
               <p className="text-xs text-stone-500 dark:text-stone-400">Latest catalog and configuration updates</p>
             </div>
 
@@ -775,9 +777,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {/* Phase 2 Stock Operations Summary */}
       {onNavigateOperation && (
-        <section aria-label="Stock operations summary" className="rounded-xl border border-stone-200 bg-white dark:border-stone-800 dark:bg-[#1C1B19]">
-          <div className="border-b border-stone-200 px-5 py-4 dark:border-stone-800">
-            <h2 className="text-base font-semibold text-stone-900 dark:text-stone-100">
+        <section aria-label="Stock operations summary" className="overflow-hidden rounded-xl border border-stone-200 bg-white dark:border-stone-800 dark:bg-[#1C1B19]">
+          <div className="border-b border-stone-200 bg-stone-50/60 px-5 py-3.5 dark:border-stone-800 dark:bg-[#171614]">
+            <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
               Stock Operations Ledger
             </h2>
             <p className="text-xs text-stone-500 dark:text-stone-400">

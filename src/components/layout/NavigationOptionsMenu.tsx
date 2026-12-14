@@ -315,10 +315,10 @@ export const NavigationOptionsMenu: React.FC<NavigationOptionsMenuProps> = ({
 
   const triggerClass =
     variant === 'sidebar'
-      ? `flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors cursor-pointer ${
+      ? `flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-opacity transition-colors cursor-pointer ${
           isActive
-            ? 'text-amber-100 hover:bg-black/20 hover:text-white'
-            : 'text-stone-400 hover:bg-stone-800 hover:text-white'
+            ? 'text-amber-100 hover:bg-black/20 hover:text-white opacity-100'
+            : 'text-stone-400 hover:bg-stone-800 hover:text-white lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100 focus:opacity-100'
         }`
       : 'inline-flex h-9 w-9 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-600 hover:bg-stone-50 hover:text-stone-900 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-300 dark:hover:bg-stone-800 cursor-pointer';
 

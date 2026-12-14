@@ -1,15 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import {
   Calendar,
+  CheckCircle2,
   Eye,
-  FileSpreadsheet,
+  FileText,
   Filter,
   Hammer,
   Package,
   Pencil,
   Phone,
   Plus,
-  Printer,
   RefreshCw,
   Search,
   Trash2,
@@ -30,12 +30,12 @@ import {
   CraftsmanWorkStatus,
 } from '../../types/inventory';
 import { EmptyState } from '../common/EmptyState';
+import { ExportMenu } from '../reports/ExportMenu';
 import { PrintableReportData } from '../reports/PrintableReportSheet';
 import { useReportExport } from '../reports/ReportExportContext';
 import {
   CraftsmanDetailModal,
   CraftsmanFormModal,
-  getCraftsmanStatusBadgeClass,
   getWorkStatusBadgeClass,
   MaterialLogFormModal,
   ProjectDetailModal,
@@ -606,41 +606,39 @@ export const CraftsmenWorkspaceView: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => handleExportLogsCsv(filteredLogs, 'craftsman-materials-log')}
-            disabled={filteredLogs.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-45 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
-          >
-            <FileSpreadsheet className="h-3.5 w-3.5" />
-            <span>Export CSV</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              handlePrintLedger(
-                'Craftsman Date-Wise Material Ledger',
-                dateFrom || dateTo
-                  ? `Period: ${dateFrom || 'Start'} to ${dateTo || 'Present'}`
-                  : 'All Recorded Dates',
-                `CRF-LOG-${localYmd()}`,
-                filteredLogs
-              )
-            }
-            disabled={filteredLogs.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-45 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
-          >
-            <Printer className="h-3.5 w-3.5" />
-            <span>Print Report</span>
-          </button>
+          <ExportMenu
+            label="Export"
+            items={[
+              {
+                id: 'craftsman-export-csv',
+                label: 'Export CSV Ledger',
+                icon: 'csv',
+                onClick: () => handleExportLogsCsv(filteredLogs, 'craftsman-materials-log'),
+              },
+              {
+                id: 'craftsman-print-report',
+                label: 'Print A4 Report',
+                icon: 'print',
+                onClick: () =>
+                  handlePrintLedger(
+                    'Craftsman Date-Wise Material Ledger',
+                    dateFrom || dateTo
+                      ? `Period: ${dateFrom || 'Start'} to ${dateTo || 'Present'}`
+                      : 'All Recorded Dates',
+                    `CRF-LOG-${localYmd()}`,
+                    filteredLogs
+                  ),
+              },
+            ]}
+            beforeOpen={() => filteredLogs.length > 0}
+          />
 
           <button
             type="button"
             onClick={openAddCraftsman}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-semibold text-stone-800 hover:bg-stone-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100 dark:hover:bg-stone-800 cursor-pointer"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 text-xs font-semibold text-stone-800 hover:bg-stone-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer whitespace-nowrap"
           >
-            <UserPlus className="h-3.5 w-3.5" />
+            <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Add Craftsman</span>
           </button>
 
@@ -648,22 +646,22 @@ export const CraftsmenWorkspaceView: React.FC = () => {
             type="button"
             onClick={() => openAddProject()}
             disabled={craftsmen.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-semibold text-stone-800 hover:bg-stone-50 disabled:opacity-45 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100 dark:hover:bg-stone-800 cursor-pointer"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 text-xs font-semibold text-stone-800 hover:bg-stone-50 disabled:opacity-45 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer whitespace-nowrap"
           >
-            <Wrench className="h-3.5 w-3.5" />
+            <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
             <span>New Work</span>
           </button>
 
           <button
             type="button"
             onClick={handleManualSyncFromDailyUsage}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 text-xs font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 dark:hover:bg-stone-800 transition-colors cursor-pointer whitespace-nowrap"
             title="Import craftsmen, works, and raw materials from Daily Usage"
           >
-            <RefreshCw className="h-3.5 w-3.5 text-[#9A5B25] dark:text-[#D48B4B]" />
+            <RefreshCw className="h-3.5 w-3.5 text-[#9A5B25] dark:text-[#D48B4B]" aria-hidden="true" />
             <span>Sync from Daily Usage</span>
             {unlinkedUsageCount > 0 && (
-              <span className="rounded-md bg-[#9A5B25] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white">
+              <span className="rounded-md bg-[#9A5B25] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white tabular-nums">
                 {unlinkedUsageCount}
               </span>
             )}
@@ -672,9 +670,9 @@ export const CraftsmenWorkspaceView: React.FC = () => {
           <button
             type="button"
             onClick={() => openAddMaterialLog()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#9A5B25] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#824B1D] transition-colors cursor-pointer"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#9A5B25] px-4 text-xs font-semibold text-white hover:bg-[#824B1D] transition-colors cursor-pointer whitespace-nowrap"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-4 w-4" aria-hidden="true" />
             <span>Log Material Taken</span>
           </button>
         </div>
@@ -697,51 +695,51 @@ export const CraftsmenWorkspaceView: React.FC = () => {
       {/* KPI Strip (Single-Elevation Cards) */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="rounded-xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-[#1C1B19]">
-          <div className="flex items-center justify-between text-xs font-medium text-stone-500 dark:text-stone-400">
+          <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-stone-500 dark:text-stone-400">
             <span>Active Craftsmen</span>
-            <Users className="h-4 w-4 text-[#9A5B25] dark:text-[#D48B4B]" />
+            <Users className="h-4 w-4 text-[#9A5B25] dark:text-[#D48B4B]" aria-hidden="true" />
           </div>
-          <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-stone-900 dark:text-stone-100">
+          <div className="mt-2 font-mono text-xl sm:text-2xl font-bold tracking-tight tabular-nums text-stone-900 dark:text-stone-100">
             {activeCraftsmenCount}
           </div>
-          <div className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">
+          <div className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
             {craftsmen.length} total registered
           </div>
         </div>
 
         <div className="rounded-xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-[#1C1B19]">
-          <div className="flex items-center justify-between text-xs font-medium text-stone-500 dark:text-stone-400">
+          <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-stone-500 dark:text-stone-400">
             <span>Active Works</span>
-            <Wrench className="h-4 w-4 text-[#9A5B25] dark:text-[#D48B4B]" />
+            <Wrench className="h-4 w-4 text-[#9A5B25] dark:text-[#D48B4B]" aria-hidden="true" />
           </div>
-          <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-stone-900 dark:text-stone-100">
+          <div className="mt-2 font-mono text-xl sm:text-2xl font-bold tracking-tight tabular-nums text-stone-900 dark:text-stone-100">
             {activeWorksCount}
           </div>
-          <div className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">
+          <div className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
             {craftsmanProjects.filter((p) => p.status === 'Completed').length} completed ·{' '}
             {craftsmanProjects.length} total
           </div>
         </div>
 
         <div className="rounded-xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-[#1C1B19]">
-          <div className="flex items-center justify-between text-xs font-medium text-stone-500 dark:text-stone-400">
+          <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-stone-500 dark:text-stone-400">
             <span>Material Entries</span>
-            <Calendar className="h-4 w-4 text-[#9A5B25] dark:text-[#D48B4B]" />
+            <Calendar className="h-4 w-4 text-[#9A5B25] dark:text-[#D48B4B]" aria-hidden="true" />
           </div>
-          <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-stone-900 dark:text-stone-100">
+          <div className="mt-2 font-mono text-xl sm:text-2xl font-bold tracking-tight tabular-nums text-stone-900 dark:text-stone-100">
             {filteredLogs.length}
           </div>
-          <div className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">
+          <div className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
             Across {groupedLogsByDate.length} date{groupedLogsByDate.length === 1 ? '' : 's'}
           </div>
         </div>
 
         <div className="rounded-xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-[#1C1B19]">
-          <div className="flex items-center justify-between text-xs font-medium text-stone-500 dark:text-stone-400">
+          <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-stone-500 dark:text-stone-400">
             <span>Material Cost (Filtered)</span>
-            <Package className="h-4 w-4 text-[#9A5B25] dark:text-[#D48B4B]" />
+            <Package className="h-4 w-4 text-[#9A5B25] dark:text-[#D48B4B]" aria-hidden="true" />
           </div>
-          <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-[#9A5B25] dark:text-[#D48B4B]">
+          <div className="mt-2 font-mono text-xl sm:text-2xl font-bold tracking-tight tabular-nums text-[#9A5B25] dark:text-[#D48B4B]">
             {formatCurrency(filteredLogsTotalCost, workshopSettings)}
           </div>
           <div className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">
@@ -855,7 +853,7 @@ export const CraftsmenWorkspaceView: React.FC = () => {
                   value={logSearch}
                   onChange={(e) => setLogSearch(e.target.value)}
                   placeholder="Search craftsman, work code, material, notes..."
-                  className="w-full rounded-lg border border-stone-300 bg-white py-2 pl-9 pr-3 text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                  className="h-9 w-full rounded-lg border border-stone-200 bg-white pl-9 pr-3 text-base sm:text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#9A5B25] focus:outline-none focus:ring-2 focus:ring-[#9A5B25]/15 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
                 />
               </div>
 
@@ -868,7 +866,7 @@ export const CraftsmenWorkspaceView: React.FC = () => {
                     setDatePreset('custom');
                     setDateFrom(e.target.value);
                   }}
-                  className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-2 font-mono text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                  className="h-9 w-full rounded-lg border border-stone-200 bg-white px-2.5 font-mono text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none focus:ring-2 focus:ring-[#9A5B25]/15 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
                 />
               </div>
 
@@ -881,7 +879,7 @@ export const CraftsmenWorkspaceView: React.FC = () => {
                     setDatePreset('custom');
                     setDateTo(e.target.value);
                   }}
-                  className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-2 font-mono text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                  className="h-9 w-full rounded-lg border border-stone-200 bg-white px-2.5 font-mono text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none focus:ring-2 focus:ring-[#9A5B25]/15 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
                 />
               </div>
 
@@ -893,7 +891,7 @@ export const CraftsmenWorkspaceView: React.FC = () => {
                     setLogCraftsmanFilter(e.target.value);
                     setLogProjectFilter('all');
                   }}
-                  className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-2 text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                  className="h-9 w-full rounded-lg border border-stone-200 bg-white px-2.5 text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none focus:ring-2 focus:ring-[#9A5B25]/15 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100 cursor-pointer"
                 >
                   <option value="all">All Craftsmen</option>
                   {craftsmen.map((c) => (
@@ -909,7 +907,7 @@ export const CraftsmenWorkspaceView: React.FC = () => {
                   aria-label="Filter by Work or Project"
                   value={logProjectFilter}
                   onChange={(e) => setLogProjectFilter(e.target.value)}
-                  className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-2 text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                  className="h-9 w-full rounded-lg border border-stone-200 bg-white px-2.5 text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none focus:ring-2 focus:ring-[#9A5B25]/15 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100 cursor-pointer"
                 >
                   <option value="all">All Works / Projects</option>
                   {logFilterProjectOptions.map((p) => (
@@ -933,7 +931,7 @@ export const CraftsmenWorkspaceView: React.FC = () => {
                   id="filter-log-material"
                   value={logMaterialFilter}
                   onChange={(e) => setLogMaterialFilter(e.target.value)}
-                  className="max-w-xs rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                  className="h-9 max-w-xs rounded-lg border border-stone-200 bg-white px-2.5 text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none focus:ring-2 focus:ring-[#9A5B25]/15 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100 cursor-pointer"
                 >
                   <option value="all">All Raw Materials</option>
                   {materials.map((m) => (
@@ -1006,16 +1004,16 @@ export const CraftsmenWorkspaceView: React.FC = () => {
                     {/* Desktop Table */}
                     <div className="hidden md:block overflow-x-auto">
                       <table className="w-full border-collapse text-left text-xs">
-                        <thead className="border-b border-stone-200 text-stone-500 dark:border-stone-800 dark:text-stone-400">
-                          <tr>
-                            <th className="px-4 py-2.5 font-medium">Raw Material</th>
-                            <th className="px-4 py-2.5 font-medium">Craftsman</th>
-                            <th className="px-4 py-2.5 font-medium">Work / Project</th>
-                            <th className="px-4 py-2.5 text-right font-medium">Qty Taken</th>
-                            <th className="px-4 py-2.5 text-right font-medium">Net Used</th>
-                            <th className="px-4 py-2.5 text-right font-medium">Total Cost</th>
-                            <th className="px-4 py-2.5 font-medium">Stock</th>
-                            <th className="px-4 py-2.5 text-right font-medium">Actions</th>
+                        <thead>
+                          <tr className="border-b border-stone-200 bg-stone-50/80 text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:border-stone-800 dark:bg-[#171614] dark:text-stone-400">
+                            <th className="px-4 py-2.5">Raw Material</th>
+                            <th className="px-4 py-2.5">Craftsman</th>
+                            <th className="px-4 py-2.5">Work / Project</th>
+                            <th className="px-4 py-2.5 text-right">Qty Taken</th>
+                            <th className="px-4 py-2.5 text-right">Net Used</th>
+                            <th className="px-4 py-2.5 text-right">Total Cost</th>
+                            <th className="px-4 py-2.5">Stock</th>
+                            <th className="px-4 py-2.5 text-right">Actions</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-stone-100 dark:divide-stone-800">
@@ -1086,15 +1084,17 @@ export const CraftsmenWorkspaceView: React.FC = () => {
                                   {formatCurrency(log.totalCost, workshopSettings)}
                                 </td>
                                 <td className="whitespace-nowrap px-4 py-3">
-                                  <span
-                                    className={`inline-block rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${
-                                      log.deductedFromStock
-                                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300'
-                                        : 'border-stone-200 bg-stone-50 text-stone-600 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-300'
-                                    }`}
-                                  >
-                                    {log.deductedFromStock ? 'Stock Deducted' : 'Record Only'}
-                                  </span>
+                                  {log.deductedFromStock ? (
+                                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                      <span>Stock Deducted</span>
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-stone-500 dark:text-stone-400">
+                                      <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                      <span>Record Only</span>
+                                    </span>
+                                  )}
                                 </td>
                                 <td className="whitespace-nowrap px-4 py-3 text-right">
                                   <div className="inline-flex items-center gap-1">
@@ -1173,15 +1173,17 @@ export const CraftsmenWorkspaceView: React.FC = () => {
                             )}
 
                             <div className="flex items-center justify-between pt-1">
-                              <span
-                                className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${
-                                  log.deductedFromStock
-                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300'
-                                    : 'border-stone-200 bg-stone-50 text-stone-600 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-300'
-                                }`}
-                              >
-                                {log.deductedFromStock ? 'Stock Deducted' : 'Record Only'}
-                              </span>
+                              {log.deductedFromStock ? (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                  <span>Stock Deducted</span>
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-stone-500 dark:text-stone-400">
+                                  <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                  <span>Record Only</span>
+                                </span>
+                              )}
 
                               <div className="flex items-center gap-1">
                                 <button
@@ -1225,7 +1227,7 @@ export const CraftsmenWorkspaceView: React.FC = () => {
                 value={craftsmanSearch}
                 onChange={(e) => setCraftsmanSearch(e.target.value)}
                 placeholder="Search craftsman name, specialty, phone..."
-                className="w-full rounded-lg border border-stone-300 bg-white py-2 pl-9 pr-3 text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                className="h-9 w-full rounded-lg border border-stone-200 bg-white pl-9 pr-3 text-base sm:text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#9A5B25] focus:outline-none focus:ring-2 focus:ring-[#9A5B25]/15 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
               />
             </div>
 
@@ -1289,11 +1291,14 @@ export const CraftsmenWorkspaceView: React.FC = () => {
                               {c.id}
                             </span>
                             <span
-                              className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${getCraftsmanStatusBadgeClass(
-                                c.status
-                              )}`}
+                              className={`inline-flex items-center gap-1 text-[11px] font-medium ${
+                                c.status === 'Active'
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : 'text-stone-500 dark:text-stone-400'
+                              }`}
                             >
-                              {c.status}
+                              <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              <span>{c.status}</span>
                             </span>
                           </div>
                           <button
@@ -1350,15 +1355,15 @@ export const CraftsmenWorkspaceView: React.FC = () => {
                         )}
                       </div>
 
-                      <div className="mt-4 grid grid-cols-3 gap-2 rounded-lg border border-stone-200 bg-stone-50 p-2.5 text-center dark:border-stone-800 dark:bg-[#161513]">
+                      <div className="mt-4 grid grid-cols-3 gap-2 border-t border-stone-100 pt-3 text-center dark:border-stone-800">
                         <div>
-                          <div className="text-[10px] text-stone-500 dark:text-stone-400">Works</div>
+                          <div className="text-[10px] font-medium uppercase tracking-wider text-stone-500 dark:text-stone-400">Works</div>
                           <div className="font-mono text-xs font-bold tabular-nums text-stone-900 dark:text-stone-100">
                             {st.activeWorks}/{st.totalWorks}
                           </div>
                         </div>
                         <div>
-                          <div className="text-[10px] text-stone-500 dark:text-stone-400">
+                          <div className="text-[10px] font-medium uppercase tracking-wider text-stone-500 dark:text-stone-400">
                             Entries
                           </div>
                           <div className="font-mono text-xs font-bold tabular-nums text-stone-900 dark:text-stone-100">
@@ -1366,7 +1371,7 @@ export const CraftsmenWorkspaceView: React.FC = () => {
                           </div>
                         </div>
                         <div>
-                          <div className="text-[10px] text-stone-500 dark:text-stone-400">Value</div>
+                          <div className="text-[10px] font-medium uppercase tracking-wider text-stone-500 dark:text-stone-400">Value</div>
                           <div className="truncate font-mono text-xs font-bold tabular-nums text-[#9A5B25] dark:text-[#D48B4B]">
                             {formatCurrency(st.totalCost, workshopSettings)}
                           </div>
@@ -1418,7 +1423,7 @@ export const CraftsmenWorkspaceView: React.FC = () => {
                 value={workSearch}
                 onChange={(e) => setWorkSearch(e.target.value)}
                 placeholder="Search job code, title, client..."
-                className="w-full rounded-lg border border-stone-300 bg-white py-2 pl-9 pr-3 text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                className="h-9 w-full rounded-lg border border-stone-200 bg-white pl-9 pr-3 text-base sm:text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#9A5B25] focus:outline-none focus:ring-2 focus:ring-[#9A5B25]/15 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
               />
             </div>
 
@@ -1427,7 +1432,7 @@ export const CraftsmenWorkspaceView: React.FC = () => {
                 aria-label="Filter works by craftsman"
                 value={workCraftsmanFilter}
                 onChange={(e) => setWorkCraftsmanFilter(e.target.value)}
-                className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-2 text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                className="h-9 w-full rounded-lg border border-stone-200 bg-white px-2.5 text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none focus:ring-2 focus:ring-[#9A5B25]/15 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100 cursor-pointer"
               >
                 <option value="all">All Craftsmen</option>
                 {craftsmen.map((c) => (
@@ -1443,7 +1448,7 @@ export const CraftsmenWorkspaceView: React.FC = () => {
                 aria-label="Filter works by status"
                 value={workStatusFilter}
                 onChange={(e) => setWorkStatusFilter(e.target.value as 'all' | CraftsmanWorkStatus)}
-                className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-2 text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                className="h-9 w-full rounded-lg border border-stone-200 bg-white px-2.5 text-xs text-stone-900 focus:border-[#9A5B25] focus:outline-none focus:ring-2 focus:ring-[#9A5B25]/15 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100 cursor-pointer"
               >
                 <option value="all">All Statuses</option>
                 <option value="Planned">Planned</option>
@@ -1482,15 +1487,15 @@ export const CraftsmenWorkspaceView: React.FC = () => {
             <div className="overflow-hidden rounded-xl border border-stone-200 bg-white dark:border-stone-800 dark:bg-[#1C1B19]">
               <div className="hidden md:block overflow-x-auto">
                 <table className="w-full border-collapse text-left text-xs">
-                  <thead className="border-b border-stone-200 bg-stone-50 text-stone-500 dark:border-stone-800 dark:bg-[#161513] dark:text-stone-400">
-                    <tr>
-                      <th className="px-4 py-2.5 font-medium">Work Code &amp; Title</th>
-                      <th className="px-4 py-2.5 font-medium">Craftsman</th>
-                      <th className="px-4 py-2.5 font-medium">Dates</th>
-                      <th className="px-4 py-2.5 font-medium">Status</th>
-                      <th className="px-4 py-2.5 text-right font-medium">Entries</th>
-                      <th className="px-4 py-2.5 text-right font-medium">Material Value</th>
-                      <th className="px-4 py-2.5 text-right font-medium">Actions</th>
+                  <thead>
+                    <tr className="border-b border-stone-200 bg-stone-50/80 text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:border-stone-800 dark:bg-[#171614] dark:text-stone-400">
+                      <th className="px-4 py-3">Work Code &amp; Title</th>
+                      <th className="px-4 py-3">Craftsman</th>
+                      <th className="px-4 py-3">Dates</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3 text-right">Entries</th>
+                      <th className="px-4 py-3 text-right">Material Value</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-stone-100 dark:divide-stone-800">

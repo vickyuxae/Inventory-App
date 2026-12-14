@@ -210,9 +210,9 @@ export const PurchaseManagementView: React.FC = () => {
               setEditingOrder(null);
               setModalOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#9A5B25] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#824B1D] cursor-pointer whitespace-nowrap"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#9A5B25] px-4 text-xs font-semibold text-white hover:bg-[#824B1D] transition-colors cursor-pointer whitespace-nowrap"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-4 w-4" aria-hidden="true" />
             <span>New Purchase Order</span>
           </button>
         </div>
@@ -221,26 +221,34 @@ export const PurchaseManagementView: React.FC = () => {
       {/* KPI Summary Strip */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-[#1C1B19]">
-          <div className="text-xs font-medium text-stone-500 dark:text-stone-400">Purchase Orders</div>
-          <div className="mt-2 font-mono text-xl font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-stone-500 dark:text-stone-400">
+            Purchase Orders
+          </div>
+          <div className="mt-2 font-mono text-xl sm:text-2xl font-bold tracking-tight text-stone-900 dark:text-stone-100 tabular-nums">
             {formatNumber(filteredOrders.length)}
           </div>
         </div>
         <div className="rounded-xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-[#1C1B19]">
-          <div className="text-xs font-medium text-stone-500 dark:text-stone-400">Ordered / Received Qty</div>
-          <div className="mt-2 font-mono text-xl font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-stone-500 dark:text-stone-400">
+            Ordered / Received Qty
+          </div>
+          <div className="mt-2 font-mono text-xl sm:text-2xl font-bold tracking-tight text-stone-900 dark:text-stone-100 tabular-nums">
             {formatNumber(kpis.orderedQty)} / {formatNumber(kpis.receivedQty)}
           </div>
         </div>
         <div className="rounded-xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-[#1C1B19]">
-          <div className="text-xs font-medium text-stone-500 dark:text-stone-400">Pending Delivery Qty</div>
-          <div className="mt-2 font-mono text-xl font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-stone-500 dark:text-stone-400">
+            Pending Delivery Qty
+          </div>
+          <div className="mt-2 font-mono text-xl sm:text-2xl font-bold tracking-tight text-amber-700 dark:text-amber-400 tabular-nums">
             {formatNumber(kpis.pendingQty)}
           </div>
         </div>
         <div className="rounded-xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-[#1C1B19]">
-          <div className="text-xs font-medium text-stone-500 dark:text-stone-400">Total Purchase Spend</div>
-          <div className="mt-2 font-mono text-xl font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-stone-500 dark:text-stone-400">
+            Total Purchase Spend
+          </div>
+          <div className="mt-2 font-mono text-xl sm:text-2xl font-bold tracking-tight text-stone-900 dark:text-stone-100 tabular-nums">
             {formatCurrencyWithSettings(kpis.totalSpend, workshopSettings.general)}
           </div>
         </div>
@@ -248,13 +256,14 @@ export const PurchaseManagementView: React.FC = () => {
 
       {/* Search Bar */}
       <div className="relative max-w-md">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" aria-hidden="true" />
         <input
           type="text"
           value={filters.searchQuery}
           onChange={(e) => setFilters({ ...filters, searchQuery: e.target.value })}
           placeholder="Search PO number, supplier, material code..."
-          className="w-full rounded-lg border border-stone-300 bg-white py-2 pl-9 pr-8 text-sm text-stone-900 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+          aria-label="Search purchase orders"
+          className="h-9 w-full rounded-lg border border-stone-200 bg-white pl-9 pr-8 text-base sm:text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#9A5B25] focus:outline-none focus:ring-2 focus:ring-[#9A5B25]/15 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
         />
         {filters.searchQuery && (
           <button
@@ -326,7 +335,7 @@ export const PurchaseManagementView: React.FC = () => {
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
-                  <tr className="border-b border-stone-200 bg-stone-50/70 font-medium text-stone-500 dark:border-stone-800 dark:bg-[#171614] dark:text-stone-400">
+                  <tr className="border-b border-stone-200 bg-stone-50/80 text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:border-stone-800 dark:bg-[#171614] dark:text-stone-400">
                     <th className="px-4 py-3">PO Number</th>
                     <th className="px-4 py-3">Purchase Date</th>
                     <th className="px-4 py-3">Supplier</th>
@@ -354,7 +363,7 @@ export const PurchaseManagementView: React.FC = () => {
                           {po.poNumber}
                         </button>
                       </td>
-                      <td className="px-4 py-3 font-mono text-stone-600 dark:text-stone-300">
+                      <td className="px-4 py-3 font-mono text-stone-600 dark:text-stone-300 tabular-nums">
                         {formatDateWithSettings(po.orderDate, workshopSettings.general)}
                       </td>
                       <td className="px-4 py-3 font-medium text-stone-900 dark:text-stone-100">
@@ -364,18 +373,18 @@ export const PurchaseManagementView: React.FC = () => {
                         <div className="truncate text-stone-800 dark:text-stone-200">
                           {po.items.map((i) => `${i.materialCode} (${i.orderedQuantity})`).join(', ')}
                         </div>
-                        <div className="text-[11px] text-stone-400">
+                        <div className="text-[11px] text-stone-400 tabular-nums">
                           {po.items.length} line item{po.items.length === 1 ? '' : 's'}
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-right font-mono">{po.totalOrderedQty}</td>
-                      <td className="px-4 py-3 text-right font-mono text-emerald-700 dark:text-emerald-400">
+                      <td className="px-4 py-3 text-right font-mono tabular-nums">{po.totalOrderedQty}</td>
+                      <td className="px-4 py-3 text-right font-mono text-emerald-700 dark:text-emerald-400 tabular-nums">
                         {po.totalReceivedQty}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono text-amber-700 dark:text-amber-400">
+                      <td className="px-4 py-3 text-right font-mono text-amber-700 dark:text-amber-400 tabular-nums">
                         {po.totalPendingQty}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono font-semibold text-stone-900 dark:text-stone-100">
+                      <td className="px-4 py-3 text-right font-mono font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
                         {formatCurrencyWithSettings(po.totalAmount, workshopSettings.general)}
                       </td>
                       <td className="px-4 py-3">
@@ -489,19 +498,19 @@ export const PurchaseManagementView: React.FC = () => {
                 <div className="mt-3 grid grid-cols-3 gap-2 border-t border-stone-100 pt-3 text-xs dark:border-stone-800">
                   <div>
                     <div className="text-stone-400">Ordered / Rec</div>
-                    <div className="font-mono font-semibold">
+                    <div className="font-mono font-semibold tabular-nums">
                       {po.totalOrderedQty} / {po.totalReceivedQty}
                     </div>
                   </div>
                   <div>
                     <div className="text-stone-400">Pending</div>
-                    <div className="font-mono font-semibold text-amber-700 dark:text-amber-400">
+                    <div className="font-mono font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
                       {po.totalPendingQty}
                     </div>
                   </div>
                   <div className="text-right">
                     <div className="text-stone-400">Amount</div>
-                    <div className="font-mono font-semibold">
+                    <div className="font-mono font-semibold tabular-nums">
                       {formatCurrencyWithSettings(po.totalAmount, workshopSettings.general)}
                     </div>
                   </div>

@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArchiveRestore,
   CheckCircle2,
+  Clock,
   Cloud,
   CloudOff,
   Download,
@@ -174,49 +175,49 @@ export const AccountCloudView: React.FC = () => {
       case 'synced':
         return {
           label: 'Synchronized',
-          dot: 'bg-emerald-500',
+          icon: <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />,
           text: 'text-emerald-700 dark:text-emerald-400',
         };
       case 'syncing':
         return {
           label: 'Synchronizing...',
-          dot: 'bg-amber-500 animate-pulse',
-          text: 'text-amber-700 dark:text-amber-400',
+          icon: <RefreshCw className="h-4 w-4 animate-spin text-[#9A5B25] dark:text-[#D48B4B]" aria-hidden="true" />,
+          text: 'text-[#9A5B25] dark:text-[#D48B4B]',
         };
       case 'pending':
         return {
           label: `Pending Sync (${pendingQueue.length})`,
-          dot: 'bg-amber-500',
+          icon: <Clock className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />,
           text: 'text-amber-700 dark:text-amber-400',
         };
       case 'conflict':
         return {
           label: `Conflicts Detected (${conflicts.length})`,
-          dot: 'bg-red-500',
+          icon: <AlertTriangle className="h-4 w-4 text-red-600 dark:text-red-400" aria-hidden="true" />,
           text: 'text-red-700 dark:text-red-400',
         };
       case 'offline':
         return {
           label: 'Offline (Local Queue Active)',
-          dot: 'bg-stone-400',
+          icon: <WifiOff className="h-4 w-4 text-stone-500 dark:text-stone-400" aria-hidden="true" />,
           text: 'text-stone-600 dark:text-stone-400',
         };
       case 'unverified':
         return {
           label: 'Paused (Email Verification Required)',
-          dot: 'bg-amber-500',
+          icon: <AlertCircle className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />,
           text: 'text-amber-700 dark:text-amber-400',
         };
       case 'error':
         return {
           label: 'Sync Attention Needed',
-          dot: 'bg-red-500',
+          icon: <AlertTriangle className="h-4 w-4 text-red-600 dark:text-red-400" aria-hidden="true" />,
           text: 'text-red-700 dark:text-red-400',
         };
       default:
         return {
           label: 'Disconnected · Local Only',
-          dot: 'bg-stone-400',
+          icon: <CloudOff className="h-4 w-4 text-stone-500 dark:text-stone-400" aria-hidden="true" />,
           text: 'text-stone-600 dark:text-stone-400',
         };
     }
@@ -327,7 +328,7 @@ export const AccountCloudView: React.FC = () => {
 
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="inline-flex items-center gap-2 text-xs font-medium text-stone-700 dark:text-stone-300">
-            <span className={`h-2 w-2 rounded-full ${syncStatusDisplay.dot}`} />
+            {syncStatusDisplay.icon}
             <span className={syncStatusDisplay.text}>{syncStatusDisplay.label}</span>
           </span>
         </div>
@@ -648,12 +649,12 @@ export const AccountCloudView: React.FC = () => {
                 <div>
                   <dt className="text-stone-500 dark:text-stone-400">Email Verification</dt>
                   <dd className="mt-1 flex items-center gap-1.5 font-medium text-stone-900 dark:text-stone-100">
-                    <span
-                      className={`h-2 w-2 rounded-full ${
-                        isVerified ? 'bg-emerald-500' : 'bg-amber-500'
-                      }`}
-                    />
-                    {isVerified ? 'Verified Owner' : 'Pending Email Verification'}
+                    {isVerified ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                    ) : (
+                      <Clock className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                    )}
+                    <span>{isVerified ? 'Verified Owner' : 'Pending Email Verification'}</span>
                   </dd>
                 </div>
                 <div>
@@ -894,11 +895,11 @@ export const AccountCloudView: React.FC = () => {
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <span
-                          className={`h-2 w-2 rounded-full ${
-                            op.status === 'conflict' ? 'bg-red-500' : 'bg-amber-500'
-                          }`}
-                        />
+                        {op.status === 'conflict' ? (
+                          <AlertTriangle className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" aria-hidden="true" />
+                        ) : (
+                          <Clock className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                        )}
                         <span className="text-sm font-medium text-stone-900 dark:text-stone-100">
                           {describePendingOperation(op)}
                         </span>
@@ -989,12 +990,12 @@ export const AccountCloudView: React.FC = () => {
                   onChange={(e) => setBackupLabel(e.target.value)}
                   placeholder="Backup label (e.g., Monthly Audit Snapshot)"
                   maxLength={160}
-                  className="flex-1 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 outline-none focus:border-[#9A5B25] dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+                  className="h-9 flex-1 rounded-lg border border-stone-200 bg-white px-3 text-base sm:text-xs text-stone-900 outline-none focus:border-[#9A5B25] focus:ring-2 focus:ring-[#9A5B25]/15 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
                 />
                 <button
                   type="submit"
                   disabled={!isVerified || !isOnline || syncStatus === 'syncing'}
-                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#9A5B25] px-4 py-2 text-sm font-medium text-white hover:bg-[#824B1D] disabled:opacity-50 cursor-pointer"
+                  className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-[#9A5B25] px-4 text-xs font-semibold text-white hover:bg-[#824B1D] disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <HardDriveUpload className="h-4 w-4" aria-hidden="true" />
                   <span>Backup Now</span>

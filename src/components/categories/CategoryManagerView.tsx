@@ -185,15 +185,15 @@ export const CategoryManagerView: React.FC<CategoryManagerViewProps> = ({
         <button
           type="button"
           onClick={openAddModal}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#9A5B25] px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-[#824B1D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#9A5B25] px-4 text-xs font-semibold text-white hover:bg-[#824B1D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
         >
-          <Plus className="h-4 w-4" aria-hidden="true" />
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Add Category</span>
         </button>
       </div>
 
       {/* Search Bar */}
-      <div className="flex flex-col gap-3 rounded-xl border border-stone-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between dark:border-stone-800 dark:bg-[#1C1B19]">
+      <div className="flex flex-col gap-3 rounded-xl border border-stone-200 bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-stone-800 dark:bg-[#1C1B19]">
         <div className="relative w-full sm:max-w-sm">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" aria-hidden="true" />
           <input
@@ -202,7 +202,7 @@ export const CategoryManagerView: React.FC<CategoryManagerViewProps> = ({
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search categories or subcategories..."
             aria-label="Search categories"
-            className="w-full rounded-lg border border-stone-300 bg-white py-2 pl-9 pr-8 text-sm text-stone-900 placeholder:text-stone-400 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+            className="h-9 w-full rounded-lg border border-stone-200 bg-white pl-9 pr-8 text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
           />
           {searchQuery && (
             <button

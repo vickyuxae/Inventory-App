@@ -118,7 +118,7 @@ export const UniversalExportToolbar: React.FC<UniversalExportToolbarProps> = ({
     filters.status !== 'all';
 
   const selectClass =
-    'rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-800 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100';
+    'h-9 rounded-lg border border-stone-200 bg-white px-2.5 text-xs text-stone-800 focus:border-[#9A5B25] focus:outline-none focus:ring-2 focus:ring-[#9A5B25]/15 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100 cursor-pointer';
 
   const menuItems: ExportMenuItem[] = [
     {

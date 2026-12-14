@@ -141,7 +141,7 @@ export const MaterialDetailView: React.FC<MaterialDetailViewProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -165,32 +165,32 @@ export const MaterialDetailView: React.FC<MaterialDetailViewProps> = ({
                 openPdfPreview(`${material.materialCode} · Material Specification`, res);
               })();
             }}
-            className="inline-flex items-center gap-2 rounded-lg border border-stone-300 bg-white px-3.5 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 dark:hover:bg-stone-800 transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 text-xs font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 dark:hover:bg-stone-800 transition-colors cursor-pointer whitespace-nowrap"
           >
-            <FileDown className="h-4 w-4 text-[#9A5B25]" aria-hidden="true" />
+            <FileDown className="h-3.5 w-3.5 text-[#9A5B25] dark:text-[#D48B4B]" aria-hidden="true" />
             <span>Export PDF</span>
           </button>
           <button
             type="button"
             onClick={() => onEdit(material)}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#9A5B25] px-4 py-2 text-sm font-medium text-white hover:bg-[#824B1D] transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#9A5B25] px-4 text-xs font-semibold text-white hover:bg-[#824B1D] transition-colors cursor-pointer whitespace-nowrap"
           >
-            <Pencil className="h-4 w-4" aria-hidden="true" />
+            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Edit Material</span>
           </button>
           <button
             type="button"
             onClick={() => setConfirmMode('archive')}
-            className="inline-flex items-center gap-2 rounded-lg border border-stone-300 bg-white px-3.5 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 dark:hover:bg-stone-800 transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 text-xs font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 dark:hover:bg-stone-800 transition-colors cursor-pointer whitespace-nowrap"
           >
             {material.status === 'Active' ? (
               <>
-                <Archive className="h-4 w-4" aria-hidden="true" />
+                <Archive className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Archive</span>
               </>
             ) : (
               <>
-                <ArchiveRestore className="h-4 w-4" aria-hidden="true" />
+                <ArchiveRestore className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Restore</span>
               </>
             )}
@@ -198,9 +198,9 @@ export const MaterialDetailView: React.FC<MaterialDetailViewProps> = ({
           <button
             type="button"
             onClick={() => setConfirmMode('delete')}
-            className="inline-flex items-center gap-2 rounded-lg border border-red-200 bg-white px-3.5 py-2 text-sm font-medium text-red-600 hover:bg-red-50 dark:border-red-900/60 dark:bg-[#252320] dark:text-red-400 dark:hover:bg-red-950/30 transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-red-900/60 dark:bg-[#252320] dark:text-red-400 dark:hover:bg-red-950/30 transition-colors cursor-pointer whitespace-nowrap"
           >
-            <Trash2 className="h-4 w-4" aria-hidden="true" />
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Delete</span>
           </button>
         </div>
@@ -208,15 +208,17 @@ export const MaterialDetailView: React.FC<MaterialDetailViewProps> = ({
 
       {/* Key Stock & Pricing Overview Strip */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-stone-200 bg-white p-5 dark:border-stone-800 dark:bg-[#1C1B19]">
-          <div className="text-xs font-medium text-stone-500 dark:text-stone-400">Current Stock</div>
-          <div className="mt-2 font-mono text-2xl font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
+        <div className="rounded-xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-[#1C1B19]">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-stone-500 dark:text-stone-400">
+            Current Stock
+          </div>
+          <div className="mt-2 font-mono text-2xl font-bold tracking-tight text-stone-900 dark:text-stone-100 tabular-nums">
             {formatNumber(material.currentStock)} <span className="text-sm font-normal text-stone-500">{unitCode}</span>
           </div>
           <div className="mt-3">
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-stone-100 dark:bg-stone-800">
+            <div className="h-1.5 w-full overflow-hidden rounded-sm bg-stone-100 dark:bg-stone-800">
               <div
-                className={`h-full rounded-full ${
+                className={`h-full rounded-sm ${
                   stockHealth === 'Out of Stock'
                     ? 'bg-red-600'
                     : stockHealth === 'Low Stock'
@@ -232,9 +234,11 @@ export const MaterialDetailView: React.FC<MaterialDetailViewProps> = ({
           </div>
         </div>
 
-        <div className="rounded-xl border border-stone-200 bg-white p-5 dark:border-stone-800 dark:bg-[#1C1B19]">
-          <div className="text-xs font-medium text-stone-500 dark:text-stone-400">Purchase Price</div>
-          <div className="mt-2 font-mono text-2xl font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
+        <div className="rounded-xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-[#1C1B19]">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-stone-500 dark:text-stone-400">
+            Purchase Price
+          </div>
+          <div className="mt-2 font-mono text-2xl font-bold tracking-tight text-stone-900 dark:text-stone-100 tabular-nums">
             {formatCurrency(material.purchasePrice)}
           </div>
           <div className="mt-2 text-xs text-stone-500 dark:text-stone-400 tabular-nums">
@@ -242,9 +246,11 @@ export const MaterialDetailView: React.FC<MaterialDetailViewProps> = ({
           </div>
         </div>
 
-        <div className="rounded-xl border border-stone-200 bg-white p-5 dark:border-stone-800 dark:bg-[#1C1B19]">
-          <div className="text-xs font-medium text-stone-500 dark:text-stone-400">Minimum Stock Threshold</div>
-          <div className="mt-2 font-mono text-2xl font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
+        <div className="rounded-xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-[#1C1B19]">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-stone-500 dark:text-stone-400">
+            Minimum Stock Threshold
+          </div>
+          <div className="mt-2 font-mono text-2xl font-bold tracking-tight text-stone-900 dark:text-stone-100 tabular-nums">
             {formatNumber(material.minimumStock)} <span className="text-sm font-normal text-stone-500">{unitCode}</span>
           </div>
           <div className="mt-2 text-xs text-stone-500 dark:text-stone-400 tabular-nums">
@@ -252,8 +258,10 @@ export const MaterialDetailView: React.FC<MaterialDetailViewProps> = ({
           </div>
         </div>
 
-        <div className="rounded-xl border border-stone-200 bg-white p-5 dark:border-stone-800 dark:bg-[#1C1B19]">
-          <div className="text-xs font-medium text-stone-500 dark:text-stone-400">Stock Status</div>
+        <div className="rounded-xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-[#1C1B19]">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-stone-500 dark:text-stone-400">
+            Stock Status
+          </div>
           <div className="mt-3">
             <StockHealthIndicator health={stockHealth} />
           </div>

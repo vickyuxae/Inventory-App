@@ -4,8 +4,9 @@ import {
   ArrowDownLeft,
   BellOff,
   Check,
-  ChevronDown,
+  CheckCircle2,
   ClipboardCheck,
+  Clock,
   Cloud,
   CloudOff,
   DownloadCloud,
@@ -29,6 +30,7 @@ import {
   Trash2,
   UserCircle2,
   Users,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -299,14 +301,24 @@ export const AppShell: React.FC<AppShellProps> = ({
     },
   ];
 
-  const syncDotClass =
-    syncStatus === 'synced'
-      ? 'bg-emerald-500'
-      : syncStatus === 'conflict' || syncStatus === 'error'
-      ? 'bg-red-500'
-      : syncStatus === 'syncing' || syncStatus === 'pending' || syncStatus === 'unverified'
-      ? 'bg-amber-500'
-      : 'bg-stone-400';
+  const renderSyncIcon = (className = 'h-3.5 w-3.5 shrink-0') => {
+    switch (syncStatus) {
+      case 'synced':
+        return <CheckCircle2 className={`${className} text-emerald-600 dark:text-emerald-400`} aria-hidden="true" />;
+      case 'syncing':
+        return <RefreshCw className={`${className} animate-spin text-[#9A5B25] dark:text-[#D48B4B]`} aria-hidden="true" />;
+      case 'conflict':
+      case 'error':
+        return <AlertTriangle className={`${className} text-red-600 dark:text-red-400`} aria-hidden="true" />;
+      case 'pending':
+      case 'unverified':
+        return <Clock className={`${className} text-amber-600 dark:text-amber-400`} aria-hidden="true" />;
+      case 'offline':
+        return <WifiOff className={`${className} text-stone-400`} aria-hidden="true" />;
+      default:
+        return <CloudOff className={`${className} text-stone-400`} aria-hidden="true" />;
+    }
+  };
 
   const syncShortLabel =
     syncStatus === 'synced'
@@ -402,7 +414,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     return (
       <div
         key={item.id}
-        className={`flex min-h-[42px] w-full items-center gap-1 rounded-lg pr-1 transition-colors ${
+        className={`group flex min-h-[40px] w-full items-center gap-1 rounded-lg pr-1 transition-colors ${
           item.isActive
             ? 'bg-[#9A5B25] text-white'
             : 'text-stone-300 hover:bg-stone-800/80 hover:text-white'
@@ -412,15 +424,15 @@ export const AppShell: React.FC<AppShellProps> = ({
           type="button"
           onClick={() => handleSelectNav(item.id)}
           aria-current={item.isActive ? 'page' : undefined}
-          className="flex min-h-[42px] min-w-0 flex-1 items-center justify-between gap-2 pl-3.5 pr-1 py-2 text-left text-sm font-medium cursor-pointer whitespace-nowrap"
+          className="flex min-h-[40px] min-w-0 flex-1 items-center justify-between gap-2 pl-3 pr-1 py-1.5 text-left text-[13px] font-medium cursor-pointer whitespace-nowrap"
         >
-          <span className="flex min-w-0 items-center gap-3">
+          <span className="flex min-w-0 items-center gap-2.5">
             <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="truncate">{item.label}</span>
           </span>
           {typeof item.count === 'number' && (
             <span
-              className={`font-mono text-xs tabular-nums ${
+              className={`font-mono text-[11px] tabular-nums ${
                 item.isActive ? 'text-amber-100' : 'text-stone-500'
               }`}
             >
@@ -485,27 +497,27 @@ export const AppShell: React.FC<AppShellProps> = ({
 
       {/* Primary Navigation */}
       <nav aria-label="Primary navigation" className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
-        <div className="space-y-1">
-          <div className="px-3.5 pb-1 text-[11px] font-medium text-stone-500">
+        <div className="space-y-0.5">
+          <div className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-stone-500">
             Overview &amp; Catalog
           </div>
           {catalogNavItems.map(renderNavButton)}
         </div>
 
-        <div className="space-y-1 border-t border-stone-800/80 pt-4">
-          <div className="px-3.5 pb-1 text-[11px] font-medium text-stone-500">
+        <div className="space-y-0.5 border-t border-stone-800/80 pt-4">
+          <div className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-stone-500">
             Stock Operations
           </div>
           {operationNavItems.map(renderNavButton)}
         </div>
 
-        <div className="space-y-1 border-t border-stone-800/80 pt-4">
-          <div className="px-3.5 pb-1 text-[11px] font-medium text-stone-500">
+        <div className="space-y-0.5 border-t border-stone-800/80 pt-4">
+          <div className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-stone-500">
             Settings &amp; Cloud
           </div>
           {accountNavItems.map(renderNavButton)}
           <div
-            className={`flex min-h-[42px] w-full items-center gap-1 rounded-lg pr-1 transition-colors ${
+            className={`group flex min-h-[40px] w-full items-center gap-1 rounded-lg pr-1 transition-colors ${
               route.view === 'settings' && route.section === 'app-pwa'
                 ? 'bg-[#9A5B25] text-white'
                 : 'text-stone-300 hover:bg-stone-800/80 hover:text-white'
@@ -517,7 +529,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 onNavigate({ view: 'settings', section: 'app-pwa' });
                 setMobileMenuOpen(false);
               }}
-              className="flex min-h-[42px] min-w-0 flex-1 items-center gap-3 pl-3.5 pr-1 py-2 text-left text-sm font-medium cursor-pointer whitespace-nowrap"
+              className="flex min-h-[40px] min-w-0 flex-1 items-center gap-2.5 pl-3 pr-1 py-1.5 text-left text-[13px] font-medium cursor-pointer whitespace-nowrap"
             >
               <Smartphone
                 className={`h-4 w-4 shrink-0 ${
@@ -547,7 +559,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 onOpenDocumentCenter();
                 setMobileMenuOpen(false);
               }}
-              className="flex min-h-[42px] w-full items-center gap-3 rounded-lg px-3.5 py-2 text-sm font-medium text-stone-300 hover:bg-stone-800/80 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+              className="flex min-h-[40px] w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-[13px] font-medium text-stone-300 hover:bg-stone-800/80 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
             >
               <FileText className="h-4 w-4 shrink-0 text-[#D48B4B]" aria-hidden="true" />
               <span>Reports &amp; Documents</span>
@@ -561,7 +573,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         <button
           type="button"
           onClick={() => handleSelectNav('account')}
-          className="flex min-h-[40px] w-full items-center justify-between gap-2 rounded-lg px-3.5 py-2 text-xs text-stone-300 hover:bg-stone-800/80 hover:text-white transition-colors cursor-pointer"
+          className="flex min-h-[38px] w-full items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-xs text-stone-300 hover:bg-stone-800/80 hover:text-white transition-colors cursor-pointer"
         >
           <span className="flex min-w-0 items-center gap-2">
             {user ? (
@@ -573,7 +585,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               {user ? profile?.displayName || user.email : 'Local Mode Only'}
             </span>
           </span>
-          <span className={`h-2 w-2 shrink-0 rounded-full ${syncDotClass}`} />
+          {renderSyncIcon('h-3.5 w-3.5 shrink-0')}
         </button>
 
         <button
@@ -708,7 +720,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             </nav>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {/* Quick Auto-Sync Options Popover */}
             <div ref={syncPopoverRef} className="relative">
               <button
@@ -719,10 +731,10 @@ export const AppShell: React.FC<AppShellProps> = ({
                 }}
                 aria-expanded={syncPopoverOpen}
                 aria-haspopup="dialog"
-                className="inline-flex h-9 items-center gap-2 rounded-lg border border-stone-200 bg-white px-2.5 sm:px-3 text-xs font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-2.5 sm:px-3 text-xs font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer whitespace-nowrap"
                 title="Auto-Sync Options & Cloud Status"
               >
-                <span className={`h-2 w-2 rounded-full ${syncDotClass}`} />
+                {renderSyncIcon('h-3.5 w-3.5 shrink-0')}
                 <span className="hidden sm:inline">{syncShortLabel}</span>
                 {autoSyncPrefs.mode !== 'manual' && autoSyncPrefs.quietMode && (
                   <BellOff className="hidden md:inline h-3 w-3 text-stone-400" aria-hidden="true" />
@@ -737,7 +749,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 >
                   <div className="flex items-center justify-between gap-2 border-b border-stone-100 pb-2.5 dark:border-stone-800">
                     <div className="flex items-center gap-2">
-                      <span className={`h-2 w-2 rounded-full ${syncDotClass}`} />
+                      {renderSyncIcon('h-3.5 w-3.5 shrink-0')}
                       <span className="text-xs font-semibold text-stone-900 dark:text-stone-100">
                         Auto-Sync Options
                       </span>
@@ -898,7 +910,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 type="button"
                 onClick={openUpdateModal}
                 disabled={isUpdating}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-2.5 sm:px-3 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-2.5 sm:px-3 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60 cursor-pointer whitespace-nowrap"
                 title="A new app version is available — click to update"
               >
                 {isUpdating ? (
@@ -910,10 +922,6 @@ export const AppShell: React.FC<AppShellProps> = ({
               </button>
             )}
 
-            <div className="hidden sm:block">
-              <PWAInstallButton variant="header" />
-            </div>
-
             <button
               type="button"
               onClick={toggleTheme}
@@ -922,6 +930,28 @@ export const AppShell: React.FC<AppShellProps> = ({
               title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
             >
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleTopRightRefresh()}
+              disabled={isRefreshing || syncStatus === 'syncing'}
+              aria-label="Refresh workshop data"
+              title={
+                user && isVerified && isOnline
+                  ? 'Refresh & sync cloud inventory'
+                  : 'Refresh workspace'
+              }
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-600 hover:bg-stone-50 hover:text-stone-900 disabled:opacity-60 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-300 dark:hover:bg-stone-800 cursor-pointer"
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${
+                  isRefreshing || syncStatus === 'syncing'
+                    ? 'animate-spin text-[#9A5B25] dark:text-[#D48B4B]'
+                    : ''
+                }`}
+                aria-hidden="true"
+              />
             </button>
 
             <NavigationOptionsMenu
@@ -941,7 +971,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 aria-expanded={profileMenuOpen}
                 aria-haspopup="menu"
                 aria-label="User profile and app menu"
-                className="inline-flex h-9 items-center gap-2 rounded-lg border border-stone-200 bg-white px-2 text-xs font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-stone-200 bg-white pl-1.5 pr-2 text-xs font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
               >
                 {profile?.photoURL || user?.photoURL ? (
                   <img
@@ -954,7 +984,9 @@ export const AppShell: React.FC<AppShellProps> = ({
                     {userInitials}
                   </span>
                 )}
-                <ChevronDown className="h-3.5 w-3.5 text-stone-400" aria-hidden="true" />
+                <span className="hidden md:inline max-w-[110px] truncate text-xs font-medium text-stone-700 dark:text-stone-200">
+                  {user ? profile?.displayName || user.displayName || 'Account' : 'Local'}
+                </span>
               </button>
 
               {profileMenuOpen && (
@@ -1041,7 +1073,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                         <Cloud className="h-3.5 w-3.5 text-stone-500" />
                         <span>Account &amp; Cloud Sync</span>
                       </span>
-                      <span className={`h-2 w-2 rounded-full ${syncDotClass}`} />
+                      {renderSyncIcon('h-3.5 w-3.5 shrink-0')}
                     </button>
 
                     <button
@@ -1078,29 +1110,6 @@ export const AppShell: React.FC<AppShellProps> = ({
                 </div>
               )}
             </div>
-
-            <button
-              type="button"
-              onClick={() => void handleTopRightRefresh()}
-              disabled={isRefreshing || syncStatus === 'syncing'}
-              aria-label="Refresh workshop data"
-              title={
-                user && isVerified && isOnline
-                  ? 'Refresh & sync cloud inventory'
-                  : 'Refresh workspace'
-              }
-              className="inline-flex h-9 w-9 sm:w-auto sm:px-2.5 items-center justify-center gap-1.5 rounded-lg border border-stone-200 bg-white text-xs font-medium text-stone-700 hover:bg-stone-50 hover:text-stone-900 disabled:opacity-60 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
-            >
-              <RefreshCw
-                className={`h-4 w-4 ${
-                  isRefreshing || syncStatus === 'syncing'
-                    ? 'animate-spin text-[#9A5B25] dark:text-[#D48B4B]'
-                    : ''
-                }`}
-                aria-hidden="true"
-              />
-              <span className="hidden md:inline">Refresh</span>
-            </button>
           </div>
         </header>
 

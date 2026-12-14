@@ -418,17 +418,17 @@ export const MaterialListView: React.FC<MaterialListViewProps> = ({
           <button
             type="button"
             onClick={() => setColumnPickerOpen((prev) => !prev)}
-            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 cursor-pointer whitespace-nowrap"
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 text-xs font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer whitespace-nowrap"
           >
-            <Columns3 className="h-3.5 w-3.5 text-[#9A5B25]" aria-hidden="true" />
+            <Columns3 className="h-3.5 w-3.5 text-[#9A5B25] dark:text-[#D48B4B]" aria-hidden="true" />
             <span>Columns ({selectedColumns.length}/15)</span>
           </button>
           <button
             type="button"
             onClick={onOpenAddMaterial}
-            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#9A5B25] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#824B1D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#9A5B25] px-4 text-xs font-semibold text-white hover:bg-[#824B1D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
-            <Plus className="h-4 w-4" aria-hidden="true" />
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Add Material</span>
           </button>
         </div>
@@ -577,7 +577,7 @@ export const MaterialListView: React.FC<MaterialListViewProps> = ({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search code, name, brand, supplier, bay..."
                 aria-label="Search materials"
-                className="min-h-[42px] sm:min-h-[38px] w-full rounded-lg border border-stone-300 bg-white py-2 pl-9 pr-8 text-base sm:text-sm text-stone-900 placeholder:text-stone-400 focus:border-[#9A5B25] focus:outline-none focus:ring-2 focus:ring-[#9A5B25]/20 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100 dark:placeholder:text-stone-500"
+                className="min-h-[42px] sm:min-h-[38px] w-full rounded-lg border border-stone-200 bg-white py-1.5 pl-9 pr-8 text-base sm:text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#9A5B25] focus:outline-none focus:ring-2 focus:ring-[#9A5B25]/15 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100 dark:placeholder:text-stone-500"
               />
               {searchQuery && (
                 <button
@@ -595,9 +595,9 @@ export const MaterialListView: React.FC<MaterialListViewProps> = ({
               onClick={() => setScannerOpen(true)}
               title="Scan barcode or lookup SKU"
               aria-label="Scan barcode or lookup SKU"
-              className="inline-flex min-h-[42px] sm:min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 cursor-pointer"
+              className="inline-flex min-h-[42px] sm:min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 text-xs font-medium text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-200 dark:hover:bg-stone-800 cursor-pointer"
             >
-              <QrCode className="h-4 w-4 text-[#9A5B25]" aria-hidden="true" />
+              <QrCode className="h-4 w-4 text-[#9A5B25] dark:text-[#D48B4B]" aria-hidden="true" />
               <span className="hidden sm:inline">Scan</span>
             </button>
           </div>
@@ -607,7 +607,7 @@ export const MaterialListView: React.FC<MaterialListViewProps> = ({
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
               aria-label="Filter by category"
-              className="min-h-[42px] sm:min-h-[38px] w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-base sm:text-sm text-stone-800 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+              className="min-h-[42px] sm:min-h-[38px] w-full rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-base sm:text-xs text-stone-800 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
             >
               <option value="all">All Categories</option>
               {categories.map((cat) => (
@@ -623,7 +623,7 @@ export const MaterialListView: React.FC<MaterialListViewProps> = ({
               value={stockFilter}
               onChange={(e) => setStockFilter(e.target.value as 'all' | 'in' | 'low' | 'out')}
               aria-label="Filter by stock level"
-              className="min-h-[42px] sm:min-h-[38px] w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-base sm:text-sm text-stone-800 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+              className="min-h-[42px] sm:min-h-[38px] w-full rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-base sm:text-xs text-stone-800 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
             >
               <option value="all">All Stock Levels</option>
               <option value="in">In Stock</option>
@@ -641,7 +641,7 @@ export const MaterialListView: React.FC<MaterialListViewProps> = ({
                 )
               }
               aria-label="Sort materials"
-              className="min-h-[42px] sm:min-h-[38px] w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-base sm:text-sm text-stone-800 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+              className="min-h-[42px] sm:min-h-[38px] w-full rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-base sm:text-xs text-stone-800 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
             >
               <option value="updated">Sort: Recently Updated</option>
               <option value="category">Sort: Category Order</option>
@@ -716,7 +716,7 @@ export const MaterialListView: React.FC<MaterialListViewProps> = ({
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-sm">
                 <thead>
-                  <tr className="border-b border-stone-200 bg-stone-50/70 text-xs font-medium text-stone-500 dark:border-stone-800 dark:bg-[#171614] dark:text-stone-400">
+                  <tr className="border-b border-stone-200 bg-stone-50/80 text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:border-stone-800 dark:bg-[#171614] dark:text-stone-400">
                     <th className="px-4 py-3">Code / ID</th>
                     <th className="px-4 py-3">Material &amp; Specs</th>
                     <th className="px-4 py-3">Category</th>

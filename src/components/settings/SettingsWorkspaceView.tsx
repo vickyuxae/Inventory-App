@@ -4,6 +4,7 @@ import {
   Boxes,
   Building2,
   CheckCircle2,
+  Clock,
   Cloud,
   DatabaseBackup,
   Download,
@@ -307,7 +308,7 @@ export const SettingsWorkspaceView: React.FC<SettingsWorkspaceViewProps> = ({
   ];
 
   const inputCls =
-    'mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 focus:border-[#9A5B25] focus:outline-none focus:ring-2 focus:ring-[#9A5B25]/20 disabled:cursor-not-allowed disabled:bg-stone-100 disabled:text-stone-500 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100 dark:placeholder:text-stone-500 dark:disabled:bg-[#161513]';
+    'mt-1 w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 focus:border-[#9A5B25] focus:outline-none focus:ring-2 focus:ring-[#9A5B25]/15 disabled:cursor-not-allowed disabled:bg-stone-100 disabled:text-stone-500 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100 dark:placeholder:text-stone-500 dark:disabled:bg-[#161513]';
 
   const handleSaveDraft = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -2349,15 +2350,15 @@ export const SettingsWorkspaceView: React.FC<SettingsWorkspaceViewProps> = ({
                               className={`inline-flex items-center gap-1.5 font-medium ${
                                 m.status === 'Active'
                                   ? 'text-emerald-700 dark:text-emerald-400'
-                                  : 'text-stone-400'
+                                  : 'text-stone-500 dark:text-stone-400'
                               }`}
                             >
-                              <span
-                                className={`h-1.5 w-1.5 rounded-full ${
-                                  m.status === 'Active' ? 'bg-emerald-500' : 'bg-stone-400'
-                                }`}
-                              />
-                              {m.status}
+                              {m.status === 'Active' ? (
+                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              ) : (
+                                <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              )}
+                              <span>{m.status}</span>
                             </span>
                           </td>
                           {canEditWorkshopSettings && (
@@ -2759,12 +2760,12 @@ export const SettingsWorkspaceView: React.FC<SettingsWorkspaceViewProps> = ({
                   <div className="rounded-lg border border-stone-200 bg-stone-50/70 p-3 dark:border-stone-800 dark:bg-[#171614]">
                     <dt className="text-stone-500 dark:text-stone-400">Installation Status</dt>
                     <dd className="mt-1 flex items-center gap-1.5 font-semibold text-stone-900 dark:text-stone-100">
-                      <span
-                        className={`h-2 w-2 rounded-full ${
-                          isInstalled ? 'bg-emerald-500' : 'bg-amber-500'
-                        }`}
-                      />
-                      {isInstalled ? 'Installed (Standalone)' : 'Web Browser Mode'}
+                      {isInstalled ? (
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                      ) : (
+                        <Clock className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                      )}
+                      <span>{isInstalled ? 'Installed (Standalone)' : 'Web Browser Mode'}</span>
                     </dd>
                   </div>
                   <div className="rounded-lg border border-stone-200 bg-stone-50/70 p-3 dark:border-stone-800 dark:bg-[#171614]">

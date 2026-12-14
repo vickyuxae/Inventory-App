@@ -158,7 +158,7 @@ export const InstallGuideModal: React.FC = () => {
               </div>
               <ol className="space-y-2.5 text-sm text-stone-700 dark:text-stone-300">
                 <li className="flex gap-2.5">
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#9A5B25] font-mono text-[11px] font-bold text-white">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#9A5B25] font-mono text-[11px] font-bold text-white">
                     1
                   </span>
                   <span>
@@ -166,7 +166,7 @@ export const InstallGuideModal: React.FC = () => {
                   </span>
                 </li>
                 <li className="flex gap-2.5">
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#9A5B25] font-mono text-[11px] font-bold text-white">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#9A5B25] font-mono text-[11px] font-bold text-white">
                     2
                   </span>
                   <span>
@@ -174,7 +174,7 @@ export const InstallGuideModal: React.FC = () => {
                   </span>
                 </li>
                 <li className="flex gap-2.5">
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#9A5B25] font-mono text-[11px] font-bold text-white">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#9A5B25] font-mono text-[11px] font-bold text-white">
                     3
                   </span>
                   <span>
@@ -182,7 +182,7 @@ export const InstallGuideModal: React.FC = () => {
                   </span>
                 </li>
                 <li className="flex gap-2.5">
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#9A5B25] font-mono text-[11px] font-bold text-white">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#9A5B25] font-mono text-[11px] font-bold text-white">
                     4
                   </span>
                   <span>
@@ -190,7 +190,7 @@ export const InstallGuideModal: React.FC = () => {
                   </span>
                 </li>
                 <li className="flex gap-2.5">
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#9A5B25] font-mono text-[11px] font-bold text-white">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#9A5B25] font-mono text-[11px] font-bold text-white">
                     5
                   </span>
                   <span>
@@ -209,7 +209,7 @@ export const InstallGuideModal: React.FC = () => {
               </div>
               <ol className="space-y-2.5 text-sm text-stone-700 dark:text-stone-300">
                 <li className="flex gap-2.5">
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#9A5B25] font-mono text-[11px] font-bold text-white">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#9A5B25] font-mono text-[11px] font-bold text-white">
                     1
                   </span>
                   <span>
@@ -217,7 +217,7 @@ export const InstallGuideModal: React.FC = () => {
                   </span>
                 </li>
                 <li className="flex gap-2.5">
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#9A5B25] font-mono text-[11px] font-bold text-white">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#9A5B25] font-mono text-[11px] font-bold text-white">
                     2
                   </span>
                   <span>
@@ -225,7 +225,7 @@ export const InstallGuideModal: React.FC = () => {
                   </span>
                 </li>
                 <li className="flex gap-2.5">
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#9A5B25] font-mono text-[11px] font-bold text-white">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#9A5B25] font-mono text-[11px] font-bold text-white">
                     3
                   </span>
                   <span>
@@ -233,7 +233,7 @@ export const InstallGuideModal: React.FC = () => {
                   </span>
                 </li>
                 <li className="flex gap-2.5">
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#9A5B25] font-mono text-[11px] font-bold text-white">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#9A5B25] font-mono text-[11px] font-bold text-white">
                     4
                   </span>
                   <span>
@@ -252,7 +252,7 @@ export const InstallGuideModal: React.FC = () => {
               </div>
               <ol className="space-y-2.5 text-sm text-stone-700 dark:text-stone-300">
                 <li className="flex gap-2.5">
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#9A5B25] font-mono text-[11px] font-bold text-white">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#9A5B25] font-mono text-[11px] font-bold text-white">
                     1
                   </span>
                   <span>
@@ -260,7 +260,7 @@ export const InstallGuideModal: React.FC = () => {
                   </span>
                 </li>
                 <li className="flex gap-2.5">
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#9A5B25] font-mono text-[11px] font-bold text-white">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#9A5B25] font-mono text-[11px] font-bold text-white">
                     2
                   </span>
                   <span>
@@ -268,7 +268,7 @@ export const InstallGuideModal: React.FC = () => {
                   </span>
                 </li>
                 <li className="flex gap-2.5">
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#9A5B25] font-mono text-[11px] font-bold text-white">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#9A5B25] font-mono text-[11px] font-bold text-white">
                     3
                   </span>
                   <span>
@@ -276,7 +276,7 @@ export const InstallGuideModal: React.FC = () => {
                   </span>
                 </li>
                 <li className="flex gap-2.5">
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#9A5B25] font-mono text-[11px] font-bold text-white">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#9A5B25] font-mono text-[11px] font-bold text-white">
                     4
                   </span>
                   <span>

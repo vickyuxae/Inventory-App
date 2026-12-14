@@ -428,7 +428,7 @@ export const StockOperationView: React.FC<StockOperationViewProps> = ({
           <button
             type="button"
             onClick={() => setModalOpen(true)}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#9A5B25] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#824B1D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-[#9A5B25] px-4 text-xs font-semibold text-white hover:bg-[#824B1D] transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span>{config.ctaLabel}</span>
@@ -439,26 +439,26 @@ export const StockOperationView: React.FC<StockOperationViewProps> = ({
       {/* Summary Strip */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-[#1C1B19]">
-          <div className="flex items-center justify-between text-xs font-medium text-stone-500 dark:text-stone-400">
+          <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-stone-500 dark:text-stone-400">
             <span>Matching Entries</span>
             <HeaderIcon className="h-4 w-4 text-[#9A5B25] dark:text-[#D48B4B]" aria-hidden="true" />
           </div>
-          <div className="mt-2 font-mono text-xl font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
+          <div className="mt-2 font-mono text-xl sm:text-2xl font-bold tracking-tight text-stone-900 dark:text-stone-100 tabular-nums">
             {formatNumber(summary.count)}
           </div>
         </div>
 
         <div className="rounded-xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-[#1C1B19]">
-          <div className="text-xs font-medium text-stone-500 dark:text-stone-400">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-stone-500 dark:text-stone-400">
             {mode === 'adjustments' ? 'Total Units Adjusted' : 'Total Quantity Moved'}
           </div>
-          <div className="mt-2 font-mono text-xl font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
+          <div className="mt-2 font-mono text-xl sm:text-2xl font-bold tracking-tight text-stone-900 dark:text-stone-100 tabular-nums">
             {formatNumber(summary.totalUnits)}
           </div>
         </div>
 
         <div className="rounded-xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-[#1C1B19]">
-          <div className="text-xs font-medium text-stone-500 dark:text-stone-400">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-stone-500 dark:text-stone-400">
             {mode === 'wastage'
               ? 'Total Wastage Cost'
               : mode === 'incoming'
@@ -469,7 +469,7 @@ export const StockOperationView: React.FC<StockOperationViewProps> = ({
               ? 'Net Stock Delta'
               : 'Total Consumed Value'}
           </div>
-          <div className="mt-2 font-mono text-xl font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
+          <div className="mt-2 font-mono text-xl sm:text-2xl font-bold tracking-tight text-stone-900 dark:text-stone-100 tabular-nums">
             {mode === 'returns'
               ? formatNumber(summary.secondaryMetric)
               : mode === 'adjustments'
@@ -479,11 +479,11 @@ export const StockOperationView: React.FC<StockOperationViewProps> = ({
         </div>
 
         <div className="rounded-xl border border-stone-200 bg-white p-4 dark:border-stone-800 dark:bg-[#1C1B19]">
-          <div className="flex items-center justify-between text-xs font-medium text-stone-500 dark:text-stone-400">
+          <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-stone-500 dark:text-stone-400">
             <span>{mode === 'returns' ? 'Total Return Value' : 'Latest Entry Date'}</span>
             {mode === 'returns' && <ArrowUpRight className="h-4 w-4 text-stone-400" aria-hidden="true" />}
           </div>
-          <div className="mt-2 font-mono text-xl font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
+          <div className="mt-2 font-mono text-xl sm:text-2xl font-bold tracking-tight text-stone-900 dark:text-stone-100 tabular-nums">
             {mode === 'returns' ? formatCurrency(summary.totalValue) : summary.latestDate}
           </div>
         </div>
@@ -502,7 +502,7 @@ export const StockOperationView: React.FC<StockOperationViewProps> = ({
             onChange={(e) => setFilters({ ...filters, searchQuery: e.target.value })}
             placeholder="Search doc ref, work order, project, material, operator..."
             aria-label="Search transactions"
-            className="w-full rounded-lg border border-stone-300 bg-white py-2 pl-9 pr-8 text-sm text-stone-900 placeholder:text-stone-400 focus:border-[#9A5B25] focus:outline-none dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
+            className="h-9 w-full rounded-lg border border-stone-200 bg-white pl-9 pr-8 text-base sm:text-xs text-stone-900 placeholder:text-stone-400 focus:border-[#9A5B25] focus:outline-none focus:ring-2 focus:ring-[#9A5B25]/15 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100"
           />
           {filters.searchQuery && (
             <button

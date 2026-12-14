@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  AlertTriangle,
   ArrowDownLeft,
   ArrowUpRight,
+  Clock,
   FileText,
   MoreVertical,
   RefreshCw,
@@ -272,7 +274,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-sm">
             <thead>
-              <tr className="border-b border-stone-200 bg-stone-50/70 text-xs font-medium text-stone-500 dark:border-stone-800 dark:bg-[#171614] dark:text-stone-400">
+              <tr className="border-b border-stone-200 bg-stone-50/80 text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:border-stone-800 dark:bg-[#171614] dark:text-stone-400">
                 <th className="px-4 py-3">TXN / Date</th>
                 {showMaterialColumn && <th className="px-4 py-3">Material</th>}
                 <th className="px-4 py-3">Operation</th>
@@ -317,11 +319,11 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                               : 'text-amber-700 dark:text-amber-400'
                           }`}
                         >
-                          <span
-                            className={`h-1.5 w-1.5 rounded-full ${
-                              txSyncState === 'conflict' ? 'bg-red-500' : 'bg-amber-500'
-                            }`}
-                          />
+                          {txSyncState === 'conflict' ? (
+                            <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          ) : (
+                            <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          )}
                           <span>{txSyncState === 'conflict' ? 'Sync Conflict' : 'Pending Sync'}</span>
                         </div>
                       )}
@@ -446,11 +448,11 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                             : 'text-amber-700 dark:text-amber-400'
                         }`}
                       >
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full ${
-                            txSyncState === 'conflict' ? 'bg-red-500' : 'bg-amber-500'
-                          }`}
-                        />
+                        {txSyncState === 'conflict' ? (
+                          <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        ) : (
+                          <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        )}
                         {txSyncState === 'conflict' ? 'Sync Conflict' : 'Pending Sync'}
                       </span>
                     )}
