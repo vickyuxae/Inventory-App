@@ -660,48 +660,69 @@ export const StockTransactionModal: React.FC<StockTransactionModalProps> = ({
                 {/* Reference, Reason/Department, Counterparty, Operator */}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
-                    <label htmlFor="tx-ref" className="block text-xs font-medium text-stone-700 dark:text-stone-300">
-                      {mode === 'incoming'
-                        ? 'PO / Invoice Reference'
-                        : mode === 'usage'
-                        ? 'Workshop Job / Work Order'
-                        : mode === 'returns'
-                        ? returnDirection === 'return_to_stock'
-                          ? 'Job / Work Order Reference'
-                          : 'Supplier RMA / Credit Note'
-                        : mode === 'wastage'
-                        ? 'Job / Incident Reference'
-                        : 'Audit / Sheet Reference'}{' '}
-                      <span className="text-red-600">*</span>
-                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="tx-ref" className="block text-xs font-medium text-stone-700 dark:text-stone-300">
+                        {mode === 'incoming'
+                          ? 'PO / Invoice Reference'
+                          : mode === 'usage'
+                          ? 'Workshop Job / Work Order'
+                          : mode === 'returns'
+                          ? returnDirection === 'return_to_stock'
+                            ? 'Job / Work Order Reference'
+                            : 'Supplier RMA / Credit Note'
+                          : mode === 'wastage'
+                          ? 'Job / Incident Reference'
+                          : 'Audit / Sheet Reference'}{' '}
+                        <span className="text-red-600">*</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReference((prev) =>
+                            prev.trim().toLowerCase() === 'other' ? '' : 'Other'
+                          );
+                          setErrorMsg(null);
+                        }}
+                        className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                          reference.trim().toLowerCase() === 'other'
+                            ? 'bg-[#9A5B25] text-white'
+                            : 'text-[#9A5B25] hover:bg-[#9A5B25]/10 dark:text-[#D48B4B]'
+                        }`}
+                      >
+                        {reference.trim().toLowerCase() === 'other' && (
+                          <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        )}
+                        <span>Other</span>
+                      </button>
+                    </div>
                     <input
                       id="tx-ref"
                       type="text"
-                      list={mode === 'usage' ? 'tx-jobs-list' : undefined}
+                      list="tx-refs-list"
                       placeholder={
                         mode === 'incoming'
-                          ? 'e.g. PO-2026-125'
+                          ? 'e.g. PO-2026-125 or Other'
                           : mode === 'usage'
-                          ? 'e.g. JOB-415 · Oak Credenza'
+                          ? 'e.g. JOB-415 · Oak Credenza or Other'
                           : mode === 'returns'
                           ? returnDirection === 'return_to_stock'
-                            ? 'e.g. JOB-415'
-                            : 'e.g. RMA-8840'
+                            ? 'e.g. JOB-415 or Other'
+                            : 'e.g. RMA-8840 or Other'
                           : mode === 'wastage'
-                          ? 'e.g. JOB-415 · Saw Kerf / Defect'
-                          : 'e.g. AUD-2026-12'
+                          ? 'e.g. JOB-415 · Saw Kerf / Defect or Other'
+                          : 'e.g. AUD-2026-12 or Other'
                       }
                       value={reference}
                       onChange={(e) => setReference(e.target.value)}
                       className={inputBase}
                     />
-                    {mode === 'usage' && craftsmanProjects.length > 0 && (
-                      <datalist id="tx-jobs-list">
-                        {craftsmanProjects.map((p) => (
+                    <datalist id="tx-refs-list">
+                      {mode === 'usage' &&
+                        craftsmanProjects.map((p) => (
                           <option key={p.id} value={`${p.projectCode} · ${p.title}`} />
                         ))}
-                      </datalist>
-                    )}
+                      <option value="Other" />
+                    </datalist>
                   </div>
 
                   <div>
@@ -765,18 +786,40 @@ export const StockTransactionModal: React.FC<StockTransactionModalProps> = ({
                           ? 'Workstation / Storage Bay'
                           : 'Storage Bay / Shelf'}
                       </label>
-                      {mode === 'usage' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShowQuickAddCraftsman((v) => !v);
-                            setQuickCraftsmanError(null);
-                          }}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#9A5B25] hover:underline dark:text-[#D48B4B] cursor-pointer"
-                        >
-                          <UserPlus className="h-3 w-3" />
-                          <span>{showQuickAddCraftsman ? 'Close' : '+ New Craftsman'}</span>
-                        </button>
+                      {mode !== 'wastage' && (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCounterparty((prev) =>
+                                prev.trim().toLowerCase() === 'other' ? '' : 'Other'
+                              )
+                            }
+                            className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                              counterparty.trim().toLowerCase() === 'other'
+                                ? 'bg-[#9A5B25] text-white'
+                                : 'text-[#9A5B25] hover:bg-[#9A5B25]/10 dark:text-[#D48B4B]'
+                            }`}
+                          >
+                            {counterparty.trim().toLowerCase() === 'other' && (
+                              <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            )}
+                            <span>Other</span>
+                          </button>
+                          {mode === 'usage' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowQuickAddCraftsman((v) => !v);
+                                setQuickCraftsmanError(null);
+                              }}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#9A5B25] hover:underline dark:text-[#D48B4B] cursor-pointer"
+                            >
+                              <UserPlus className="h-3 w-3" />
+                              <span>{showQuickAddCraftsman ? 'Close' : '+ New Craftsman'}</span>
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
                     {mode === 'wastage' ? (
@@ -791,6 +834,7 @@ export const StockTransactionModal: React.FC<StockTransactionModalProps> = ({
                             {d}
                           </option>
                         ))}
+                        <option value="Other">Other</option>
                       </select>
                     ) : (
                       <>
@@ -860,50 +904,62 @@ export const StockTransactionModal: React.FC<StockTransactionModalProps> = ({
                         <input
                           id="tx-counterparty"
                           type="text"
-                          list={mode === 'usage' ? 'tx-craftsmen-list' : undefined}
+                          list="tx-counterparty-list"
                           placeholder={
                             mode === 'incoming' || returnDirection === 'return_to_supplier'
-                              ? 'Supplier name'
+                              ? 'Supplier name or Other'
                               : mode === 'usage'
-                              ? 'Craftsman / carpenter name'
-                              : 'Name or bay'
+                              ? 'Craftsman / carpenter name or Other'
+                              : 'Name, bay, or Other'
                           }
                           value={counterparty}
                           onChange={(e) => setCounterparty(e.target.value)}
                           className={inputBase}
                         />
-                        {mode === 'usage' && craftsmen.length > 0 && (
-                          <>
-                            <datalist id="tx-craftsmen-list">
-                              {craftsmen.map((c) => (
-                                <option key={c.id} value={c.name} />
-                              ))}
-                            </datalist>
-                            <div className="mt-1.5 max-h-24 divide-y divide-stone-100 overflow-y-auto rounded-md border border-stone-200 dark:divide-stone-800 dark:border-stone-700">
-                              {craftsmen.map((c) => {
-                                const isChosen =
-                                  counterparty.trim().toLowerCase() === c.name.trim().toLowerCase();
-                                return (
-                                  <button
-                                    key={c.id}
-                                    type="button"
-                                    onClick={() => setCounterparty(c.name)}
-                                    className={`flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-[11px] transition-colors cursor-pointer ${
-                                      isChosen
-                                        ? 'bg-amber-50/80 font-semibold text-[#9A5B25] dark:bg-[#9A5B25]/15 dark:text-[#D48B4B]'
-                                        : 'text-stone-700 hover:bg-stone-50 dark:text-stone-300 dark:hover:bg-[#252320]'
-                                    }`}
-                                  >
-                                    <span className="truncate">
-                                      {c.name}
-                                      {c.specialty ? ` · ${c.specialty}` : ''}
-                                    </span>
-                                    {isChosen && <Check className="h-3 w-3 shrink-0" />}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </>
+                        <datalist id="tx-counterparty-list">
+                          {mode === 'usage' &&
+                            craftsmen.map((c) => <option key={c.id} value={c.name} />)}
+                          <option value="Other" />
+                        </datalist>
+                        {mode === 'usage' && (
+                          <div className="mt-1.5 max-h-24 divide-y divide-stone-100 overflow-y-auto rounded-md border border-stone-200 dark:divide-stone-800 dark:border-stone-700">
+                            {craftsmen.map((c) => {
+                              const isChosen =
+                                counterparty.trim().toLowerCase() === c.name.trim().toLowerCase();
+                              return (
+                                <button
+                                  key={c.id}
+                                  type="button"
+                                  onClick={() => setCounterparty(c.name)}
+                                  className={`flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-[11px] transition-colors cursor-pointer ${
+                                    isChosen
+                                      ? 'bg-amber-50/80 font-semibold text-[#9A5B25] dark:bg-[#9A5B25]/15 dark:text-[#D48B4B]'
+                                      : 'text-stone-700 hover:bg-stone-50 dark:text-stone-300 dark:hover:bg-[#252320]'
+                                  }`}
+                                >
+                                  <span className="truncate">
+                                    {c.name}
+                                    {c.specialty ? ` · ${c.specialty}` : ''}
+                                  </span>
+                                  {isChosen && <Check className="h-3 w-3 shrink-0" />}
+                                </button>
+                              );
+                            })}
+                            <button
+                              type="button"
+                              onClick={() => setCounterparty('Other')}
+                              className={`flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-[11px] transition-colors cursor-pointer ${
+                                counterparty.trim().toLowerCase() === 'other'
+                                  ? 'bg-amber-50/80 font-semibold text-[#9A5B25] dark:bg-[#9A5B25]/15 dark:text-[#D48B4B]'
+                                  : 'text-stone-700 hover:bg-stone-50 dark:text-stone-300 dark:hover:bg-[#252320]'
+                              }`}
+                            >
+                              <span className="truncate">Other</span>
+                              {counterparty.trim().toLowerCase() === 'other' && (
+                                <Check className="h-3 w-3 shrink-0" />
+                              )}
+                            </button>
+                          </div>
                         )}
                       </>
                     )}
