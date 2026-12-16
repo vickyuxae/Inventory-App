@@ -170,6 +170,16 @@ export const MaterialDetailView: React.FC<MaterialDetailViewProps> = ({
             <FileDown className="h-3.5 w-3.5 text-[#9A5B25] dark:text-[#D48B4B]" aria-hidden="true" />
             <span>Export PDF</span>
           </button>
+          {material.status === 'Active' && (
+            <button
+              type="button"
+              onClick={() => setTxModalMode('usage')}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3.5 text-xs font-semibold text-stone-800 hover:bg-stone-50 dark:border-stone-700 dark:bg-[#252320] dark:text-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Hammer className="h-3.5 w-3.5 text-[#9A5B25] dark:text-[#D48B4B]" aria-hidden="true" />
+              <span>Record usage</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onEdit(material)}
